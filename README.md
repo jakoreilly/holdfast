@@ -6,6 +6,7 @@ A wave-survival game for phone or desktop, in a single HTML file. No install, no
 <p align="center">
   <img src="docs/menu.png" width="240" alt="Loadout menu">
   <img src="docs/play.png" width="240" alt="Endless Ammo on wave 15">
+  <img src="docs/necro.png" width="240" alt="A Necromancer horde on wave 14">
   <img src="docs/tree.png" width="240" alt="The Tech Tree between waves">
 </p>
 
@@ -23,6 +24,7 @@ Clear a wave and you pick an upgrade. Every fifth wave brings a boss, and beatin
 | 🗡️ | **Magic Sword** | Close range and brutal. Wide arcs, lifesteal, sword waves. | Blade Dash |
 | 🛠️ | **Tech Tree** | Starts weak and spends scrap on drones, sentries, shields and mines. | Overclock |
 | ⚡ | **Super Powers** | Chain lightning, a fire aura, telekinesis and healing. | Time Freeze |
+| 💀 | **Necromancer** | Fallen enemies rise as ghosts that fight for you and draw enemies off you. Grow the horde. | Grave Call |
 
 ## Scoring
 
@@ -50,7 +52,7 @@ npm run serve               # http://127.0.0.1:8080
 npm test                    # headless bot plays every loadout; fails on any page error
 ```
 
-`?auto=gun` (or `sword`, `tech`, `powers`) starts a run straight away, which is handy when testing.
+`?auto=gun` (or `sword`, `tech`, `powers`, `necro`) starts a run straight away, which is handy when testing.
 
 ## License
 
