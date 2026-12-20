@@ -182,7 +182,8 @@ const TREE=[
             {id:'mx',name:'Bigger Bang',cost:14,step:7,desc:'+30% mine damage, buy again and again',repeat:true,max:Infinity,a:s=>{s.mineDmg+=.3}}]],
   ['Core',[{id:'arm',name:'Suit Armour',cost:12,step:6,desc:'+50 max health (up to 8 times)',free:true,repeat:true,max:8,a:s=>{s.maxHp+=50;G.p.hp+=50}},
            {id:'leg',name:'Servo Legs',cost:9,desc:'Move 20% faster',free:true,a:s=>{s.speed*=1.2}},
-           {id:'oc',name:'Overcharge',cost:12,desc:'+20% all damage, buy again and again',free:true,repeat:true,max:Infinity,a:s=>{s.mult+=.2}}]],
+           {id:'oc',name:'Overcharge',cost:12,desc:'+20% all damage, buy again and again',free:true,repeat:true,max:Infinity,a:s=>{s.mult+=.2}},
+           {id:'od',name:'Overdrive',cost:30,step:6,desc:'×1.15 all damage, stacking forever. Opens at wave 25',free:true,repeat:true,max:Infinity,wave:25,a:s=>{s.mult*=1.15}}]],
   ['Salvage',[{id:'v1',name:'Scrap Magnet',cost:10,desc:'Every kill drops scrap, not 6 in 10',a:s=>{s.scrapChance=1}},
               {id:'v2',name:'Recycler',cost:14,step:6,desc:'+3 scrap for each cleared wave',repeat:true,max:5,a:s=>{s.waveScrap+=3}},
               {id:'v3',name:'Nanobots',cost:16,step:8,desc:'Heal 1.5 health per second (up to 6 times)',repeat:true,max:6,a:s=>{s.regen+=1.5}}]],
@@ -205,7 +206,10 @@ const LEGEND={
     {id:'Lmeteor',name:'Meteor',desc:'Every 5s a meteor lands on the nearest enemy',a:s=>{s.meteor=true}},
     {id:'Lover',name:'Overload',desc:'Lightning jumps to 4 more enemies, +30% damage',a:s=>{s.jumps+=4;s.dmg*=1.3}}],
 };
-const NAMES={};
+// Overdrive: the endless card. Fills the pick screen once a build's own cards run low, and multiplies
+// all damage, so it keeps pace with enemy health (x1.15 a wave from wave 10).
+const OVERDRIVE={id:'od',name:'Overdrive',desc:'×1.15 all damage, multiplied in. Stacks forever',max:Infinity,a:s=>{s.mult*=1.15}};
+const NAMES={od:'Overdrive'};
 for(const k in LEGEND)for(const u of LEGEND[k])NAMES[u.id]='★ '+u.name;
 for(const k in UP)for(const u of UP[k])NAMES[u.id]=u.name;
 for(const [,row] of TREE)for(const n of row)NAMES[n.id]=n.name;
@@ -497,9 +501,10 @@ function openPick(){
   G.state='pick';
   const pool=UP[G.k].filter(u=>(G.picks[u.id]||0)<u.max);
   const opts=shuffle(pool.slice()).slice(0,3);
+  if(opts.length<3)opts.push(OVERDRIVE);
   let h='<div class="wrap"><h2>Choose an upgrade</h2><p class="sub" style="text-align:left">Wave '+(G.wave+1)+' is next. Every new mix of upgrades earns a Fresh Strategy bonus at the end.</p>';
   if(!opts.length)h+='<div class="note">You have every upgrade maxed. Impressive.</div>';
-  opts.forEach((u,i)=>{const lv=(G.picks[u.id]||0);h+='<button class="card" data-i="'+i+'"><div class="t">'+esc(u.name)+(lv?'<span class="tag">Lv '+(lv+1)+'/'+u.max+'</span>':'<span class="tag">new</span>')+'</div><div class="d">'+esc(u.desc)+'</div></button>'});
+  opts.forEach((u,i)=>{const lv=(G.picks[u.id]||0);h+='<button class="card" data-i="'+i+'"'+(u.max===Infinity?' style="border-color:var(--accent)"':'')+'><div class="t">'+esc(u.name)+(u.max===Infinity?'<span class="tag">∞'+(lv?' ×'+lv:'')+'</span>':lv?'<span class="tag">Lv '+(lv+1)+'/'+u.max+'</span>':'<span class="tag">new</span>')+'</div><div class="d">'+esc(u.desc)+'</div></button>'});
   if(!opts.length)h+='<button class="btn primary" id="goNext">Start wave '+(G.wave+1)+'</button>';
   h+='<div class="note"><b>Your build:</b> '+esc(buildText())+'</div></div>';
   const el=$('pick');el.innerHTML=h;show('pick');
@@ -512,8 +517,8 @@ function openTree(){
   let h='<div class="wrap"><h2>Tech Tree <span class="tag">'+G.scrap+' scrap</span></h2><p class="sub" style="text-align:left">Spend scrap, then start wave '+(G.wave+1)+'. Each row unlocks left to right; ∞ upgrades can be bought again and again. Towers set up around you each wave, and Overclock calls them to you.</p>';
   for(const [title,row] of TREE){
     h+='<div class="tree-row"><div class="rt">'+title+'</div><div class="nodes">';
-    row.forEach((n,i)=>{const owned=!!G.picks[n.id]&&(!n.repeat||G.picks[n.id]>=n.max),reqOk=n.free||i===0||G.picks[row[i-1].id],c=nodeCost(n),can=!owned&&reqOk&&G.scrap>=c;
-      h+='<button class="node'+(owned?' owned':'')+'" data-n="'+n.id+'"'+(can?'':' disabled')+'><div class="n">'+esc(n.name)+(n.repeat&&G.picks[n.id]?' ×'+G.picks[n.id]:'')+(n.repeat&&n.max===Infinity?' ∞':'')+'</div><div>'+esc(n.desc)+'</div><div class="c">'+(owned?'✓ built':(reqOk?c+' scrap':'🔒 '+c))+'</div></button>'});
+    row.forEach((n,i)=>{const owned=!!G.picks[n.id]&&(!n.repeat||G.picks[n.id]>=n.max),reqOk=(n.free||i===0||G.picks[row[i-1].id])&&(!n.wave||G.wave+1>=n.wave),c=nodeCost(n),can=!owned&&reqOk&&G.scrap>=c;
+      h+='<button class="node'+(owned?' owned':'')+'" data-n="'+n.id+'"'+(can?'':' disabled')+'><div class="n">'+esc(n.name)+(n.repeat&&G.picks[n.id]?' ×'+G.picks[n.id]:'')+(n.repeat&&n.max===Infinity?' ∞':'')+'</div><div>'+esc(n.desc)+'</div><div class="c">'+(owned?'✓ built':(reqOk?c+' scrap':'🔒 '+(n.wave&&G.wave+1<n.wave?'wave '+n.wave:c)))+'</div></button>'});
     h+='</div></div>';
   }
   h+='<button class="btn primary" id="goWave">Start wave '+(G.wave+1)+' ▶</button></div>';
