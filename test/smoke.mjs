@@ -61,6 +61,33 @@ for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
   await ctx.close();
 }
 
+// New enemies: a Splitter leaves shards, a shot Bomber blows up on the enemies around it, a Healer heals,
+// a Bomber that reaches you detonates, and the sound toggle cycles without errors.
+{
+  const { p, ctx, errors } = await page();
+  const r = await p.evaluate(() => {
+    newGame('gun'); G.wave = 8; G.toSpawn = 0; G.en = [];
+    const at = (t, x, y) => { spawnEnemy(t, { x, y }); return G.en[G.en.length - 1]; };
+    const sp = at('splitter', 100, 100); hurt(sp, 1e6, 'gun'); update(1 / 60);
+    const shards = G.en.filter(e => e.type === 'shard').length;
+    G.en = [];
+    const bomb = at('bomber', 300, 300), near = at('grunt', 320, 300); hurt(bomb, 1e6, 'gun');
+    const nearHurt = near.hp < near.max;
+    G.en = [];
+    const heal = at('healer', 200, 200), hurtOne = at('brute', 230, 200); hurtOne.hp = hurtOne.max / 2; heal.shootT = 0;
+    update(1 / 60); const healed = hurtOne.hp > hurtOne.max / 2;
+    G.en = []; G.p.inv = 0; const hp0 = G.p.hp;
+    const b2 = at('bomber', G.p.x + 40, G.p.y); for (let i = 0; i < 120 && !b2.dead; i++) update(1 / 60);
+    const blew = b2.dead && G.p.hp < hp0;
+    for (let i = 0; i < 4; i++) cycleFeel();
+    return { shards, nearHurt, healed, blew, feel: FEEL };
+  });
+  console.log(`enemy  ${JSON.stringify(r)}`);
+  if (r.shards !== 2 || !r.nearHurt || !r.healed || !r.blew) failures.push(`enemies: ${JSON.stringify(r)}`);
+  if (errors.length) failures.push(`enemies: page error: ${errors[0]}`);
+  await ctx.close();
+}
+
 await browser.close();
 server.close();
 if (failures.length) { console.error('FAIL\n' + failures.join('\n')); process.exit(1); }

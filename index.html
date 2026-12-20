@@ -31,6 +31,7 @@
   #hpfill{height:100%;width:100%;background:var(--good);transition:width .1s}
   #__bridge_download{display:none!important} /* the bridge's Save link sat on top of the pause button */
   #zoomBtn{pointer-events:auto;background:#222a35;border:1px solid var(--line);color:var(--ink);border-radius:10px;height:34px;padding:0 8px;font-size:13px;font-weight:700}
+  #feelBtn{pointer-events:auto;background:#222a35;border:1px solid var(--line);color:var(--ink);border-radius:10px;width:40px;height:34px;font-size:15px}
   #pauseBtn{pointer-events:auto;background:#222a35;border:1px solid var(--line);color:var(--ink);border-radius:10px;width:40px;height:34px;font-size:15px;font-weight:700}
   #abil{position:fixed;right:calc(env(safe-area-inset-right) + 16px);bottom:calc(env(safe-area-inset-bottom) + 20px);width:92px;height:92px;border-radius:50%;border:2px solid var(--line);background:#1d2430;color:var(--ink);font-weight:700;font-size:12px;display:none;touch-action:none;line-height:1.15;padding:6px}
   #abil.ready{border-color:var(--accent);box-shadow:0 0 18px rgba(255,209,102,.35)}
@@ -85,7 +86,7 @@
   <div class="row">
     <div class="wave" id="hWave">Wave 1</div>
     <div class="score" id="hScore">0</div>
-    <div style="display:flex;gap:6px"><button id="zoomBtn" aria-label="Zoom out">100%</button><button id="pauseBtn" aria-label="Pause">II</button></div>
+    <div style="display:flex;gap:6px"><button id="feelBtn" aria-label="Sound and vibration">🔊</button><button id="zoomBtn" aria-label="Zoom out">100%</button><button id="pauseBtn" aria-label="Pause">II</button></div>
   </div>
   <div id="hpbar"><div id="hpfill"></div></div>
   <div class="row"><div class="scrap" id="hScrap"></div><div class="combo" id="hCombo"></div><div style="width:40px"></div></div>
@@ -121,6 +122,50 @@ const STORE='holdfast.v1';
 let save;try{save=JSON.parse(localStorage.getItem(STORE))||{}}catch(e){save={}}
 save.scores=save.scores||[];save.sigs=save.sigs||{};save.name=save.name||'';
 function persist(){try{localStorage.setItem(STORE,JSON.stringify(save))}catch(e){}}
+save.seenE=save.seenE||{};
+
+// ---------- sound and buzz ----------
+// Every sound is synthesised with WebAudio, so there is nothing to download. Browsers only allow audio after
+// a tap, so the context starts on the first touch. FEEL: 0 sound and buzz, 1 buzz only, 2 silent.
+const FEELS=[['🔊','Sound and vibration on'],['📳','Vibration only'],['🔇','Silent']];
+let FEEL=[0,1,2].includes(save.feel)?save.feel:0,AC=null,NOISE=null;const sfxLast={};
+function unlockAudio(){
+  if(FEEL!==0)return;
+  if(!AC){try{const C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C()}catch(e){}}
+  if(AC&&AC.state==='suspended')AC.resume().catch(()=>{});
+}
+addEventListener('pointerdown',unlockAudio,true);addEventListener('keydown',unlockAudio,true);
+function tone(f,f2,d,type,v,at){const t=AC.currentTime+(at||0),o=AC.createOscillator(),g=AC.createGain();o.type=type;
+  o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(Math.max(30,f2),t+d);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}
+function noise(d,v,hi){
+  if(!NOISE){NOISE=AC.createBuffer(1,AC.sampleRate*.6|0,AC.sampleRate);const a=NOISE.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
+  const t=AC.currentTime,src=AC.createBufferSource(),g=AC.createGain(),fl=AC.createBiquadFilter();src.buffer=NOISE;fl.type='lowpass';
+  fl.frequency.setValueAtTime(hi||1800,t);fl.frequency.exponentialRampToValueAtTime(100,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  src.connect(fl).connect(g).connect(AC.destination);src.start(t);src.stop(t+d)}
+// name: [shortest gap between repeats in seconds, how to play it]. The gap keeps a 24-bullet volley to one sound.
+const SND={
+  shot:[.08,()=>tone(900,500,.05,'square',.02)],
+  swing:[.1,()=>noise(.09,.08,3000)],
+  zap:[.1,()=>tone(1400,300,.08,'sawtooth',.025)],
+  spit:[.25,()=>tone(300,200,.06,'triangle',.03)],
+  pop:[.04,()=>tone(520,160,.08,'triangle',.07)],
+  boom:[.15,()=>noise(.28,.16)],
+  big:[.3,()=>{noise(.7,.3,1200);tone(90,40,.7,'sine',.25)}],
+  hurt:[.15,()=>tone(220,70,.18,'sawtooth',.09)],
+  shield:[.15,()=>tone(700,1400,.12,'sine',.08)],
+  boss:[1,()=>{tone(110,80,.55,'sawtooth',.1);tone(116,84,.55,'sawtooth',.08,.05)}],
+  clear:[1,()=>{tone(523,523,.1,'triangle',.08);tone(659,659,.1,'triangle',.08,.09);tone(784,784,.16,'triangle',.08,.18)}],
+  abil:[.3,()=>tone(300,1200,.22,'square',.05)],
+  heal:[.4,()=>tone(600,950,.18,'sine',.05)],
+  fuse:[.2,()=>tone(1500,1500,.05,'square',.04)],
+  over:[2,()=>tone(420,55,.9,'sawtooth',.1)],
+};
+function sfx(n){if(FEEL!==0||!AC||AC.state!=='running')return;const S=SND[n],now=AC.currentTime;
+  if(now-(sfxLast[n]??-9)<S[0])return;sfxLast[n]=now;try{S[1]()}catch(e){}}
+function buzz(pat){if(FEEL===2)return;try{navigator.vibrate&&navigator.vibrate(pat)}catch(e){}}
+function feelLabel(){const b=$('feelBtn');b.textContent=FEELS[FEEL][0];b.setAttribute('aria-label',FEELS[FEEL][1])}
+function cycleFeel(){FEEL=(FEEL+1)%3;save.feel=FEEL;persist();feelLabel();unlockAudio();if(FEEL!==2)buzz(20);banner(FEELS[FEEL][1],'')}
 if(ZOOMS.includes(save.zoom2)){ZOOM=save.zoom2;resize()} // zoom2: saves from before the canvas-size fix were picked at double size
 function zoomLabel(){$('zoomBtn').textContent=Math.round(ZOOM*100)+'%'}
 function cycleZoom(){ZOOM=ZOOMS[(ZOOMS.indexOf(ZOOM)+1)%ZOOMS.length];save.zoom2=ZOOM;persist();const ow=W,oh=H;resize();if(typeof G!=='undefined'&&G&&G.p){const sx=W/ow,sy=H/oh;G.p.x*=sx;G.p.y*=sy;for(const o of G.sent.concat(G.mines)){o.x*=sx;o.y*=sy}}zoomLabel()}
@@ -248,8 +293,17 @@ const ET={
   runner:{r:9,hp:11,spd:135,dmg:7,pts:15,scrap:1,color:'#f78c6b'},
   brute:{r:21,hp:90,spd:40,dmg:22,pts:40,scrap:4,color:'#b23a48'},
   spitter:{r:12,hp:26,spd:55,dmg:8,pts:25,scrap:2,color:'#ff9f1c'},
+  splitter:{r:16,hp:36,spd:56,dmg:12,pts:20,scrap:2,color:'#9b5de5'},
+  shard:{r:8,hp:9,spd:120,dmg:5,pts:5,scrap:0,color:'#c8a2f5'},
+  bomber:{r:13,hp:16,spd:92,dmg:24,pts:25,scrap:2,color:'#3a3f58'},
+  healer:{r:13,hp:30,spd:48,dmg:8,pts:35,scrap:3,color:'#f15bb5'},
   boss:{r:36,hp:450,spd:42,dmg:22,pts:600,scrap:20,color:'#ff006e'},
 };
+
+// Shown once ever, the first time each type turns up, so a new player learns what it does.
+const INTRO={spitter:['Spitter','Keeps its distance and shoots'],splitter:['Splitter','Breaks into two when killed'],
+  bomber:['Bomber','Stops and blows up near you. Kill it first and it blows up on them'],healer:['Healer','Heals enemies around it. Kill it first']};
+const BOMB_R=85;
 
 const IDEAS=[
   'Try a run where you only take speed and health. Can you outrun them?',
@@ -258,6 +312,7 @@ const IDEAS=[
   'Ricochet plus Piercing Rounds turns one bullet into a chain.',
   'Super Powers with Fire Aura and Telekinesis is a whole different game.',
   'Save your ability for the boss waves (5, 10, 15) and see what happens.',
+  'Shoot a Bomber while it is in the crowd: it blows up on them, not you.',
   'Tech Tree: mines plus Servo Legs. Run in circles and let them chase you over the mines.',
   'Vampire Edge plus Armour Plate: can a sword player just stand and fight?',
   'Try never using your ability at all. Is it better or worse?',
@@ -282,6 +337,7 @@ function inputVec(){
   const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}return {x,y};
 }
 $('zoomBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();cycleZoom()});zoomLabel();
+$('feelBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();cycleFeel()});feelLabel();
 $('abil').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();useAbility()});
 $('pauseBtn').addEventListener('click',()=>togglePause());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.state==='play'&&!G.paused)togglePause()});
@@ -293,17 +349,17 @@ function newGame(k){
     en:[],bul:[],eb:[],fx:[],txt:[],mines:[],sent:[],droneT:[],min:[],
     wave:0,toSpawn:0,spawnT:0,score:0,combo:0,comboT:0,kills:0,hitThisWave:false,untouched:0,
     t:0,atkT:0,abilT:0,abilMax:LO[k].cd,abilActive:0,freeze:0,shieldUp:false,shieldT:0,pushT:4,mineT:1,droneA:0,shake:0,dash:null,
-    picks:{},scrap:k==='tech'?15:0,revived:false,metT:5,paused:false,state:'play',bonusPts:0};
+    picks:{},scrap:k==='tech'?15:0,revived:false,metT:5,paused:false,state:'play',bonusPts:0,spawnQ:[],introQ:[],introT:-9,waveT:0};
   G.p.hp=G.s.maxHp;
   hideScreens();$('hud').style.display='block';$('abil').style.display='block';
   if(k==='tech')openTree();else startWave();
 }
 function startWave(){
-  G.wave++;G.toSpawn=6+G.wave*4;G.spawnT=.6;G.hitThisWave=false;G.state='play';
+  G.wave++;G.toSpawn=6+G.wave*4;G.spawnT=.6;G.hitThisWave=false;G.state='play';G.waveT=G.t;
   hideScreens();
   placeSentries();
   if(G.s.shield)G.shieldUp=true;
-  if(G.wave%5===0){spawnEnemy('boss');if(G.wave>=20)spawnEnemy('boss');banner('Wave '+G.wave,G.wave>=20?'Two bosses are coming':'A boss is coming')}
+  if(G.wave%5===0){spawnEnemy('boss');if(G.wave>=20)spawnEnemy('boss');sfx('boss');buzz([60,40,60]);banner('Wave '+G.wave,G.wave>=20?'Two bosses are coming':'A boss is coming')}
   else banner('Wave '+G.wave,G.wave===1?'Drag anywhere to move':'');
 }
 // Towers set up in a ring around wherever you stand: at the start of each wave, and again on Overclock.
@@ -314,20 +370,25 @@ function placeSentries(){
 }
 // Linear until wave 10, then compounding, so the enemies keep up with stacked upgrades and a run ends.
 function hpScale(w){return (1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)}
-function spawnEnemy(type){
+function spawnEnemy(type,at){
   const T=ET[type],side=Math.floor(Math.random()*4),m=30;let x,y;
-  if(side===0){x=rnd(0,W);y=-m}else if(side===1){x=W+m;y=rnd(0,H)}else if(side===2){x=rnd(0,W);y=H+m}else{x=-m;y=rnd(0,H)}
+  if(INTRO[type]&&!save.seenE[type]&&!G.introQ.includes(type))G.introQ.push(type);
+  if(at){x=at.x+rnd(-8,8);y=at.y+rnd(-8,8)}
+  else if(side===0){x=rnd(0,W);y=-m}else if(side===1){x=W+m;y=rnd(0,H)}else if(side===2){x=rnd(0,W);y=H+m}else{x=-m;y=rnd(0,H)}
   let hp=T.hp*hpScale(G.wave);
-  const elite=type!=='boss'&&G.wave>=12&&Math.random()<Math.min(.3,(G.wave-11)*.025),em=elite?2.5:1;hp*=em;
-  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02)),dmg:T.dmg*(elite?1.5:1)*(1+.02*(G.wave-1)),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false});
+  const elite=type!=='boss'&&type!=='shard'&&G.wave>=12&&Math.random()<Math.min(.3,(G.wave-11)*.025),em=elite?2.5:1;hp*=em;
+  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02)),dmg:T.dmg*(elite?1.5:1)*(1+.02*(G.wave-1)),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
 }
 function pickType(){
   const w=G.wave,pool=[['grunt',10]];
   if(w>=2)pool.push(['runner',4+w]);
   if(w>=3)pool.push(['brute',2+w*.5]);
   if(w>=4)pool.push(['spitter',2+w*.4]);
+  if(w>=6)pool.push(['splitter',1+w*.3]);
+  if(w>=7)pool.push(['bomber',1+w*.25]);
+  if(w>=9)pool.push(['healer',.8+w*.08]);
   let r=Math.random()*pool.reduce((a,b)=>a+b[1],0);
-  for(const [t,wt] of pool){if((r-=wt)<=0)return t}
+  for(const [t,wt] of pool){if((r-=wt)<=0)return t==='healer'&&G.en.filter(e=>e.type==='healer').length>=2?'grunt':t}
   return 'grunt';
 }
 // Only targets you can see: enemies spawn just off-screen and the gun reaches further than a phone is wide,
@@ -347,7 +408,10 @@ function kill(e,src){
   G.score+=pts;if(G.k==='tech'&&Math.random()<G.s.scrapChance)G.scrap+=e.scrap;
   burst(e.x,e.y,e.color,e.type==='boss'?40:10);
   floatTxt(e.x,e.y-e.r,'+'+pts+(src==='ability'?' style!':''),src==='ability'?'#ffd166':'#fff');
-  if(e.type==='boss'){G.shake=.5;banner('Boss down!','+'+pts)}
+  if(e.type==='boss'){G.shake=.5;banner('Boss down!','+'+pts);sfx('big');buzz(90)}else sfx('pop');
+  // queued, not spawned here: kill() runs inside loops over G.en, and a shard born mid-explosion would take the blast
+  if(e.type==='splitter')for(let i=0;i<(e.elite?3:2);i++)G.spawnQ.push(['shard',e.x,e.y]);
+  if(e.type==='bomber'){ring(e.x,e.y,BOMB_R,'#ffbe0b');explode(e.x,e.y,BOMB_R,30*hpScale(G.wave),src)}
   if(G.k==='necro'){
     if(src==='minion'&&G.s.siphon)heal(G.s.siphon);
     if(e.type!=='boss'&&G.min.filter(m=>!m.temp).length<G.s.maxMin&&Math.random()<G.s.raise)raise(e.x,e.y,false);
@@ -359,18 +423,24 @@ function raise(x,y,temp){
   G.min.push({x,y,r:10*G.s.minR,hp,max:hp,atkT:rnd(0,.4),hitT:0,temp,life:temp?8:0});
   ring(x,y,18,'#b8c0ff');burst(x,y,'#b8c0ff',6);
 }
+// A Bomber that reaches you: it hurts you and your minions, never the other enemies, and scores nothing.
+function detonate(e){
+  e.dead=true;ring(e.x,e.y,BOMB_R,'#ffbe0b');burst(e.x,e.y,'#ffbe0b',18);sfx('boom');G.shake=Math.max(G.shake,.25);
+  for(const m of G.min)if(Math.hypot(m.x-e.x,m.y-e.y)<BOMB_R+m.r)m.hp-=e.dmg;
+  const p=G.p;if(Math.hypot(p.x-e.x,p.y-e.y)<BOMB_R+p.r)damagePlayer(e.dmg);
+}
 function damagePlayer(d){
   const p=G.p;if(p.inv>0||G.dash)return false;
-  if(G.shieldUp){G.shieldUp=false;G.shieldT=G.s.shieldCd;p.inv=.4;ring(p.x,p.y,40,'#95e06c');
+  if(G.shieldUp){G.shieldUp=false;G.shieldT=G.s.shieldCd;p.inv=.4;sfx('shield');buzz(15);ring(p.x,p.y,40,'#95e06c');
     if(G.s.shock)explode(p.x,p.y,140,40,'tech');return true}
-  p.hp-=d;p.inv=.55;G.hitThisWave=true;G.shake=.2;G.combo=0;G.comboT=0;
+  p.hp-=d;p.inv=.55;G.hitThisWave=true;sfx('hurt');buzz(30);G.shake=.2;G.combo=0;G.comboT=0;
   if(p.hp<=0&&G.s.revive&&!G.revived){G.revived=true;p.hp=G.s.maxHp*.5;p.inv=1.5;G.eb=[];ring(p.x,p.y,120,'#ffd166');banner('Second Wind','')}
   if(p.hp<=0){p.hp=0;gameOver()}
   return true;
 }
-function shoot(x,y,a,o){const sp=o.spd||600;G.bul.push(Object.assign({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:4,life:1.3,pierce:0,bounce:0,splash:0,color:'#fff',src:'gun'},o,{hit:new Set()}))}
-function shootE(e,a,sp){G.eb.push({x:e.x,y:e.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:5,dmg:e.type==='boss'?11:8,life:4})}
-function explode(x,y,r,dmg,src){for(const e of G.en){if(e.dead)continue;if(Math.hypot(e.x-x,e.y-y)<r+e.r)hurt(e,dmg,src)}ring(x,y,r,'#ffb703')}
+function shoot(x,y,a,o){if(o.src!=='sword')sfx('shot');const sp=o.spd||600;G.bul.push(Object.assign({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:4,life:1.3,pierce:0,bounce:0,splash:0,color:'#fff',src:'gun'},o,{hit:new Set()}))}
+function shootE(e,a,sp){sfx('spit');G.eb.push({x:e.x,y:e.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:5,dmg:e.type==='boss'?11:8,life:4})}
+function explode(x,y,r,dmg,src){sfx('boom');for(const e of G.en){if(e.dead)continue;if(Math.hypot(e.x-x,e.y-y)<r+e.r)hurt(e,dmg,src)}ring(x,y,r,'#ffb703')}
 function ring(x,y,r,c){G.fx.push({k:'ring',x,y,r,c,t:.3,T:.3})}
 function burst(x,y,c,n){for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(40,220);G.fx.push({k:'pt',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,c,t:rnd(.3,.7),T:.7})}}
 function floatTxt(x,y,s,c){G.txt.push({x,y,s,c,t:.9})}
@@ -412,7 +482,7 @@ const ATTACK={
     if(s.parry)for(const b of G.eb){const dx=b.x-p.x,dy=b.y-p.y;if(Math.hypot(dx,dy)<s.reach+8&&Math.abs(wrapA(Math.atan2(dy,dx)-a))<=s.arc/2+.15){b.life=0;burst(b.x,b.y,'#7bdff2',3)}}
     for(const e of G.en){if(e.dead)continue;const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);
       if(d<s.reach+e.r&&Math.abs(wrapA(Math.atan2(dy,dx)-a))<=s.arc/2+.15){hurt(e,s.dmg,'sword');if(!e.dead&&e.type!=='boss'){e.x+=dx/(d||1)*22;e.y+=dy/(d||1)*22}}}
-    G.fx.push({k:'arc',x:p.x,y:p.y,a,arc:s.arc,r:s.reach,t:.18,T:.18});
+    G.fx.push({k:'arc',x:p.x,y:p.y,a,arc:s.arc,r:s.reach,t:.18,T:.18});sfx('swing');
     if(s.waves)shoot(p.x,p.y,a,{dmg:s.dmg*.6,pierce:99,spd:430,r:14,life:.7,color:'#7bdff2',src:'sword',wave:true});
   },
   tech(dt,fast){
@@ -434,7 +504,7 @@ const ATTACK={
     const p=G.p,s=G.s;G.atkT-=dt;
     if(G.atkT<=0){const first=nearest(p.x,p.y,330);if(first){G.atkT=s.zap;const hit=new Set(),pts=[[p.x,p.y]];let cur=first;
       for(let j=0;j<=s.jumps&&cur;j++){hit.add(cur);pts.push([cur.x,cur.y]);hurt(cur,s.dmg,'power');if(s.frost)cur.slow=1.5;cur=nearest(cur.x,cur.y,170,hit)}
-      G.fx.push({k:'bolt',pts,t:.15,T:.15,c:s.frost?'#a0e9ff':'#e0aaff'})}}
+      G.fx.push({k:'bolt',pts,t:.15,T:.15,c:s.frost?'#a0e9ff':'#e0aaff'});sfx('zap')}}
     if(s.meteor){G.metT-=dt;if(G.metT<=0){const t=nearest(p.x,p.y,500);if(t){G.metT=5;explode(t.x,t.y,90,s.dmg*4,'power');burst(t.x,t.y,'#ff9f1c',24);G.shake=.15}}}
     if(s.aura){for(const e of G.en){if(!e.dead&&Math.hypot(e.x-p.x,e.y-p.y)<72+e.r)hurt(e,s.aura*dt,'power')}}
     if(s.push){G.pushT-=dt;if(G.pushT<=0){G.pushT=4;ring(p.x,p.y,170,'#c77dff');
@@ -452,7 +522,7 @@ function useAbility(){
   if(G.k==='powers'){G.freeze=3.5;G.abilMax=LO.powers.cd;ring(p.x,p.y,Math.max(W,H),'#a0e9ff')}
   if(G.k==='necro'){G.abilActive=5;G.abilMax=LO.necro.cd;ring(p.x,p.y,90,'#b8c0ff');for(const m of G.min)m.hp=m.max;
     for(let i=0;i<3;i++){const a=i*2.09+rnd(0,1);raise(clamp(p.x+Math.cos(a)*40,20,W-20),clamp(p.y+Math.sin(a)*40,20,H-20),true)}}
-  G.abilT=G.abilMax;
+  G.abilT=G.abilMax;sfx('abil');buzz(20);
 }
 
 function update(dt){
@@ -482,7 +552,7 @@ function update(dt){
     if(e.flash>0)e.flash-=dt;if(e.slow>0)e.slow-=dt;
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
     if(!frozen){
-      const sp=e.spd*(e.slow>0?.45:1);let ux=dx/d,uy=dy/d;
+      const sp=e.fuse>0?0:e.spd*(e.slow>0?.45:1);let ux=dx/d,uy=dy/d;
       // Necromancer: a minion closer than you draws the attack, so the army shields you. Bosses ignore them.
       if(G.min.length&&e.type!=='boss'){let bm=null,bd=d;for(const m of G.min){const md=Math.hypot(m.x-e.x,m.y-e.y);if(md<bd){bd=md;bm=m}}
         if(bm){ux=(bm.x-e.x)/(bd||1);uy=(bm.y-e.y)/(bd||1)}}
@@ -490,10 +560,21 @@ function update(dt){
         if(d<200){ux=-ux*.6;uy=-uy*.6}else if(d<260){const t=ux;ux=-uy*.5;uy=t*.5}
         e.shootT-=dt;if(e.shootT<=0&&d<420){e.shootT=2.4;shootE(e,Math.atan2(dy,dx),190)}
       }
+      // Healer: hangs back once it is on screen (off-screen it must come in, or a wave could never end)
+      if(e.type==='healer'){
+        if(e.in&&d<240){ux=-ux*.6;uy=-uy*.6}else if(e.in&&d<300){const t=ux;ux=-uy*.5;uy=t*.5}
+        e.shootT-=dt;if(e.shootT<=0){e.shootT=2.6;let n=0;
+          for(const o of G.en){if(o.dead||o===e||o.hp>=o.max||Math.hypot(o.x-e.x,o.y-e.y)>=140+o.r)continue;o.hp=Math.min(o.max,o.hp+o.max*(o.type==='boss'?.04:.25));n++;burst(o.x,o.y,'#f15bb5',3)}
+          G.fx.push({k:'ring',x:e.x,y:e.y,r:140,c:'#f15bb5',t:.45,T:.45});if(n)sfx('heal')}
+      }
+      if(e.type==='bomber'){
+        if(e.fuse>0){e.fuse-=dt;if(e.fuse<=0){detonate(e);if(G.state!=='play')return;continue}}
+        else if(d<70){e.fuse=.75;sfx('fuse')}
+      }
       if(e.type==='boss'){e.shootT-=dt;if(e.shootT<=0){e.shootT=3.2;for(let i=0;i<12;i++)shootE(e,i*Math.PI/6+G.t,150)}}
       e.x+=ux*sp*dt;e.y+=uy*sp*dt;
     }
-    if(d<e.r+p.r&&damagePlayer(e.dmg)&&e.type!=='boss'){e.x-=dx/d*24;e.y-=dy/d*24}
+    if(e.type!=='bomber'&&d<e.r+p.r&&damagePlayer(e.dmg)&&e.type!=='boss'){e.x-=dx/d*24;e.y-=dy/d*24}
     if(!e.in&&e.x>e.r&&e.x<W-e.r&&e.y>e.r&&e.y<H-e.r)e.in=true;
     if(e.in){e.x=clamp(e.x,e.r,W-e.r);e.y=clamp(e.y,e.r,H-e.r)}
     if(G.state!=='play')return;
@@ -538,6 +619,8 @@ function update(dt){
   for(const t of G.txt){t.t-=dt;t.y-=30*dt}
   G.txt=G.txt.filter(t=>t.t>0);
   G.en=G.en.filter(e=>!e.dead);
+  for(const [t,x,y] of G.spawnQ)spawnEnemy(t,{x,y});G.spawnQ=[];
+  if(G.introQ.length&&G.t-G.waveT>1.8&&G.t-G.introT>2.4){const k=G.introQ.shift();save.seenE[k]=1;persist();G.introT=G.t;banner('New: '+INTRO[k][0],INTRO[k][1])}
   if(G.toSpawn<=0&&G.en.length===0)waveClear();
 }
 
@@ -546,7 +629,7 @@ function waveClear(){
   const base=100*G.wave;let sub='+'+base+' wave bonus';G.score+=base;
   if(!G.hitThisWave){const u=250*G.wave;G.score+=u;G.untouched++;sub+=' · untouched +'+u}
   if(G.k==='tech'){const sc=3+Math.floor(G.wave/2)+G.s.waveScrap;G.scrap+=sc;sub+=' · +'+sc+' scrap'}
-  heal(G.s.maxHp*.25);G.bul=[];G.eb=[];
+  heal(G.s.maxHp*.25);G.bul=[];G.eb=[];sfx('clear');
   G.min=G.min.filter(m=>!m.temp);for(const m of G.min)m.hp=m.max; // the standing army rests between waves
   banner('Wave '+G.wave+' cleared',sub);
   setTimeout(()=>{if(!G||G.state!=='between')return;afterWave()},1300);
@@ -598,7 +681,7 @@ function openTree(){
 // ---------- game over and scores ----------
 function gameOver(){
   if(G.state==='over')return;
-  G.state='over';
+  G.state='over';sfx('over');buzz(250);
   const k=G.k,sig=Object.keys(G.picks).sort().join('+')||'none';
   save.sigs[k]=save.sigs[k]||[];
   const fresh=!save.sigs[k].includes(sig);
@@ -691,15 +774,20 @@ function draw(){
   for(const e of G.en){if(e.dead||onScreen(e))continue;const ex=Math.max(10,Math.min(W-10,e.x)),ey=Math.max(10,Math.min(H-10,e.y)),a=Math.atan2(e.y-ey,e.x-ex);
     cx.save();cx.translate(ex,ey);cx.rotate(a);cx.fillStyle=e.type==='boss'?'#ff4d6d':'rgba(255,107,107,.85)';cx.beginPath();cx.moveTo(8,0);cx.lineTo(-6,-7);cx.lineTo(-6,7);cx.closePath();cx.fill();cx.restore()}
   for(const e of G.en){
-    cx.fillStyle=e.flash>0?'#fff':(G.freeze>0?'#7fa7c9':e.color);
+    if(e.fuse>0){cx.fillStyle='rgba(255,190,11,'+(.08+.25*(1-e.fuse/.75))+')';cx.beginPath();cx.arc(e.x,e.y,BOMB_R,0,7);cx.fill()} // the blast it is about to make
+    cx.fillStyle=e.flash>0?'#fff':(e.fuse>0&&Math.floor(G.t*16)%2?'#ffbe0b':(G.freeze>0?'#7fa7c9':e.color));
     cx.beginPath();cx.arc(e.x,e.y,e.r,0,7);cx.fill();
+    if(e.type==='splitter'){cx.strokeStyle='rgba(0,0,0,.5)';cx.lineWidth=2;cx.beginPath();cx.moveTo(e.x,e.y-e.r);cx.lineTo(e.x,e.y+e.r);cx.stroke()}
+    if(e.type==='bomber'){cx.strokeStyle='#ffbe0b';cx.lineWidth=2;cx.beginPath();cx.arc(e.x,e.y,e.r,0,7);cx.stroke();
+      cx.fillStyle=Math.floor(G.t*10)%2?'#fff':'#ff6b35';cx.beginPath();cx.arc(e.x+e.r*.6,e.y-e.r*.8,3,0,7);cx.fill()}
+    if(e.type==='healer'){cx.fillStyle='#fff';cx.fillRect(e.x-2,e.y-e.r*.6,4,e.r*1.2);cx.fillRect(e.x-e.r*.6,e.y-2,e.r*1.2,4)}
     if(e.type==='spitter'){cx.fillStyle='#3a1f00';cx.beginPath();cx.arc(e.x,e.y,e.r*.45,0,7);cx.fill()}
     if(e.type==='boss'){cx.strokeStyle='#fff';cx.lineWidth=2;cx.beginPath();cx.arc(e.x,e.y,e.r+5,0,7);cx.stroke();
       if(e.shootT<.7){cx.strokeStyle='rgba(255,93,143,'+(1-e.shootT/.7)+')';cx.lineWidth=4;cx.beginPath();cx.arc(e.x,e.y,e.r+10+e.shootT*40,0,7);cx.stroke()}} // the ring of shots is about to fire
     if(e.elite){cx.strokeStyle='#ffd166';cx.lineWidth=3;cx.beginPath();cx.arc(e.x,e.y,e.r+3,0,7);cx.stroke()}
     if(e.slow>0){cx.strokeStyle='#a0e9ff';cx.lineWidth=2;cx.beginPath();cx.arc(e.x,e.y,e.r+2,0,7);cx.stroke()}
     const a=Math.atan2(p.y-e.y,p.x-e.x);cx.fillStyle='#111';
-    for(const o of[-.45,.45]){cx.beginPath();cx.arc(e.x+Math.cos(a+o)*e.r*.5,e.y+Math.sin(a+o)*e.r*.5,Math.max(2,e.r*.16),0,7);cx.fill()}
+    if(e.type!=='healer')for(const o of[-.45,.45]){cx.beginPath();cx.arc(e.x+Math.cos(a+o)*e.r*.5,e.y+Math.sin(a+o)*e.r*.5,Math.max(2,e.r*.16),0,7);cx.fill()}
     if(e.hp<e.max){const w=e.r*2;cx.fillStyle='#000a';cx.fillRect(e.x-w/2,e.y-e.r-8,w,4);cx.fillStyle='#95e06c';cx.fillRect(e.x-w/2,e.y-e.r-8,w*Math.max(0,e.hp/e.max),4)}
   }
   for(const b of G.eb){cx.fillStyle='#ff5d8f';cx.beginPath();cx.arc(b.x,b.y,b.r,0,7);cx.fill()}
