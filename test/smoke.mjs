@@ -17,7 +17,7 @@ async function page() {
   return { p, ctx, errors };
 }
 
-for (const k of ['gun', 'sword', 'tech', 'powers']) {
+for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
   const { p, ctx, errors } = await page();
   const r = await p.evaluate(k => {
     newGame(k);

@@ -8,7 +8,7 @@
 <meta name="description" content="A free browser wave-survival game for phone or desktop. Pick a loadout, stack upgrades, survive the bosses, chase a high score. No install, no ads.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Holdfast">
-<meta property="og:description" content="Hold the centre against endless waves. Four loadouts, boss rewards, and an upgrade that never runs out.">
+<meta property="og:description" content="Hold the centre against endless waves. Five loadouts, boss rewards, and an upgrade that never runs out.">
 <meta property="og:url" content="https://jakoreilly.github.io/holdfast/">
 <meta property="og:image" content="https://jakoreilly.github.io/holdfast/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -131,8 +131,9 @@ const LO={
   sword:{name:'Magic Sword',icon:'🗡️',color:'#7bdff2',blurb:'Close and brutal. Swings at anything in reach.',ability:'Blade Dash',cd:5},
   tech:{name:'Tech Tree',icon:'🛠️',color:'#95e06c',blurb:'Start weak, earn scrap, build drones, towers and mines.',ability:'Overclock',cd:16},
   powers:{name:'Super Powers',icon:'⚡',color:'#c77dff',blurb:'Chain lightning, healing, and stopping time itself.',ability:'Time Freeze',cd:15},
+  necro:{name:'Necromancer',icon:'💀',color:'#b8c0ff',blurb:'The fallen rise to fight for you. Your army grows as they die.',ability:'Grave Call',cd:15},
 };
-const ORDER=['gun','sword','tech','powers'];
+const ORDER=['gun','sword','tech','powers','necro'];
 
 function baseStats(k){
   const s={speed:190,maxHp:100,regen:0,mult:1};
@@ -140,6 +141,8 @@ function baseStats(k){
   if(k==='sword')Object.assign(s,{swing:.55,reach:78,arc:2.4,dmg:30,lifesteal:0,waves:false,dashCd:5});
   if(k==='tech')Object.assign(s,{rate:.42,dmg:7,pierce:0,drones:0,droneDmg:6,laser:false,sentries:0,rockets:false,shield:0,shieldCd:7,shock:false,mines:0,cluster:false,sentDmg:1,mineDmg:1,scrapChance:.6,waveScrap:0});
   if(k==='powers')Object.assign(s,{zap:.65,dmg:15,jumps:3,regen:1,aura:0,frost:false,push:false});
+  // Necromancer: a weak soul bolt of your own; most of the damage comes from minions raised from kills.
+  if(k==='necro')Object.assign(s,{rate:.45,dmg:11,maxMin:5,raise:.45,mDmg:12,mHp:60,mSpd:1,mRate:.45,corpse:false,siphon:0,minR:1});
   return s;
 }
 const plate={id:'plate',name:'Armour Plate',desc:'+25 max health',max:4,a:s=>{s.maxHp+=25;G.p.hp+=25}};
@@ -171,6 +174,16 @@ const UP={
     {id:'push',name:'Telekinesis',desc:'Every 4s, hurl nearby enemies away',max:1,a:s=>s.push=true},
     {id:'heal',name:'Fast Healing',desc:'+2 health per second',max:3,a:s=>s.regen+=2},
     {id:'titan',name:'Titan',desc:'+40 max health',max:3,a:s=>{s.maxHp+=40;G.p.hp+=40}}],
+  necro:[
+    {id:'horde',name:'Bigger Horde',desc:'+2 minions at once',max:4,a:s=>s.maxMin+=2},
+    {id:'grave',name:'Grave Strength',desc:'Minions hit 30% harder',max:5,a:s=>s.mDmg*=1.3},
+    {id:'restless',name:'Restless Dead',desc:'+15% chance a kill rises',max:3,a:s=>s.raise+=.15},
+    {id:'bone',name:'Bone Armour',desc:'Minions have 50% more health',max:3,a:s=>{s.mHp*=1.5;for(const m of G.min){m.max*=1.5;m.hp*=1.5}}},
+    {id:'haste',name:'Unholy Haste',desc:'Minions attack 20% faster',max:4,a:s=>s.mRate*=.8},
+    {id:'corpse',name:'Corpse Blast',desc:'A minion explodes when it falls',max:1,a:s=>s.corpse=true},
+    {id:'siphon',name:'Soul Siphon',desc:'Heal 1 health each time a minion kills',max:3,a:s=>s.siphon++},
+    {id:'soul',name:'Soul Bolt',desc:'Your own bolt hits 40% harder, 15% faster',max:3,a:s=>{s.dmg*=1.4;s.rate*=.85}},
+    plate],
 };
 const TREE=[
   ['Blaster',[{id:'p2',name:'Blaster Mk II',cost:6,desc:'Harder, faster shots',a:s=>{s.dmg=12;s.rate=.3}},
@@ -218,6 +231,9 @@ const LEGEND={
   powers:[
     {id:'Lmeteor',name:'Meteor',desc:'Every 5s a meteor lands on the nearest enemy',a:s=>{s.meteor=true}},
     {id:'Lover',name:'Overload',desc:'Lightning jumps to 4 more enemies, +30% damage',a:s=>{s.jumps+=4;s.dmg*=1.3}}],
+  necro:[
+    {id:'Llegion',name:'Endless Legion',desc:'+4 minions at once, and every kill rises',a:s=>{s.maxMin+=4;s.raise=1}},
+    {id:'Lwraith',name:'Wraith Lord',desc:'Minions move 60% faster, hit 50% harder and grow larger',a:s=>{s.mSpd*=1.6;s.mDmg*=1.5;s.minR=1.4}}],
 };
 // Overdrive: the endless card. Fills the pick screen once a build's own cards run low, and multiplies
 // all damage, so it keeps pace with enemy health (x1.15 a wave from wave 10).
@@ -245,6 +261,7 @@ const IDEAS=[
   'Tech Tree: mines plus Servo Legs. Run in circles and let them chase you over the mines.',
   'Vampire Edge plus Armour Plate: can a sword player just stand and fight?',
   'Try never using your ability at all. Is it better or worse?',
+  'Necromancer with Corpse Blast and Restless Dead: every death is a weapon twice over.',
 ];
 
 // ---------- input ----------
@@ -273,7 +290,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.state
 let G=null;
 function newGame(k){
   G={k,L:LO[k],s:baseStats(k),p:{x:W/2,y:H/2,r:14,hp:100,inv:0,fx:1,fy:0,moving:false},
-    en:[],bul:[],eb:[],fx:[],txt:[],mines:[],sent:[],droneT:[],
+    en:[],bul:[],eb:[],fx:[],txt:[],mines:[],sent:[],droneT:[],min:[],
     wave:0,toSpawn:0,spawnT:0,score:0,combo:0,comboT:0,kills:0,hitThisWave:false,untouched:0,
     t:0,atkT:0,abilT:0,abilMax:LO[k].cd,abilActive:0,freeze:0,shieldUp:false,shieldT:0,pushT:4,mineT:1,droneA:0,shake:0,dash:null,
     picks:{},scrap:k==='tech'?15:0,revived:false,metT:5,paused:false,state:'play',bonusPts:0};
@@ -331,6 +348,16 @@ function kill(e,src){
   burst(e.x,e.y,e.color,e.type==='boss'?40:10);
   floatTxt(e.x,e.y-e.r,'+'+pts+(src==='ability'?' style!':''),src==='ability'?'#ffd166':'#fff');
   if(e.type==='boss'){G.shake=.5;banner('Boss down!','+'+pts)}
+  if(G.k==='necro'){
+    if(src==='minion'&&G.s.siphon)heal(G.s.siphon);
+    if(e.type!=='boss'&&G.min.filter(m=>!m.temp).length<G.s.maxMin&&Math.random()<G.s.raise)raise(e.x,e.y,false);
+  }
+}
+// A minion rises where an enemy fell. Its health grows with the wave so late enemies don't one-shot it.
+function raise(x,y,temp){
+  const hp=G.s.mHp*(1+.06*(G.wave-1));
+  G.min.push({x,y,r:10*G.s.minR,hp,max:hp,atkT:rnd(0,.4),hitT:0,temp,life:temp?8:0});
+  ring(x,y,18,'#b8c0ff');burst(x,y,'#b8c0ff',6);
 }
 function damagePlayer(d){
   const p=G.p;if(p.inv>0||G.dash)return false;
@@ -349,6 +376,26 @@ function burst(x,y,c,n){for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(40,220);G.fx
 function floatTxt(x,y,s,c){G.txt.push({x,y,s,c,t:.9})}
 
 const ATTACK={
+  necro(dt,fast){
+    const p=G.p,s=G.s;G.atkT-=dt;
+    if(G.atkT<=0){const t=nearest(p.x,p.y,360);if(t){G.atkT=s.rate;shoot(p.x,p.y,Math.atan2(t.y-p.y,t.x-p.x),{dmg:s.dmg,spd:520,r:5,color:'#d0d6ff',src:'necro'})}}
+    const k=fast?2:1,sp=170*s.mSpd*(fast?1.5:1);
+    for(let i=0;i<G.min.length;i++){const m=G.min[i];
+      if(m.temp){m.life-=dt;if(m.life<=0)m.hp=0}
+      m.atkT-=dt*k;if(m.hitT>0)m.hitT-=dt;
+      const t=nearest(m.x,m.y,700);let tx,ty;
+      if(t){tx=t.x;ty=t.y}else{const a=G.t*.8+i*Math.PI*2/G.min.length;tx=p.x+Math.cos(a)*50;ty=p.y+Math.sin(a)*50}
+      const dx=tx-m.x,dy=ty-m.y,d=Math.hypot(dx,dy)||1,reach=t?t.r+m.r+3:4;
+      if(d>reach){const st=Math.min(d-reach,sp*dt);m.x+=dx/d*st;m.y+=dy/d*st}
+      if(t&&d<=reach+2&&m.atkT<=0){m.atkT=s.mRate;hurt(t,s.mDmg,fast?'ability':'minion');burst(t.x,t.y,'#b8c0ff',2)}
+      // enemies wear minions down by touch
+      if(m.hitT<=0)for(const e of G.en){if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+m.r){m.hp-=e.dmg*.4;m.hitT=.5;break}}
+      for(let j=i+1;j<G.min.length;j++){const o=G.min[j],ox=o.x-m.x,oy=o.y-m.y,rr=o.r+m.r,od=Math.hypot(ox,oy)||.01;if(od<rr){const f=(rr-od)/2;m.x-=ox/od*f;m.y-=oy/od*f;o.x+=ox/od*f;o.y+=oy/od*f}}
+      m.x=clamp(m.x,m.r,W-m.r);m.y=clamp(m.y,m.r,H-m.r);
+    }
+    for(const m of G.min)if(m.hp<=0){m.gone=true;burst(m.x,m.y,'#b8c0ff',8);if(s.corpse&&!m.temp)explode(m.x,m.y,65,s.mDmg*3,'minion')}
+    G.min=G.min.filter(m=>!m.gone);
+  },
   gun(dt,fast){
     const p=G.p,s=G.s;G.atkT-=dt*(fast?3:1);
     if(G.atkT>0)return;const t=nearest(p.x,p.y,480);if(!t)return;
@@ -403,6 +450,8 @@ function useAbility(){
     G.dash={t:.2,vx:dx*950,vy:dy*950,hit:new Set()};G.abilMax=s.dashCd}
   if(G.k==='tech'){G.abilActive=4;G.abilMax=LO.tech.cd;ring(p.x,p.y,60,'#95e06c');if(G.sent.length){placeSentries();for(const st of G.sent)ring(st.x,st.y,24,'#95e06c')}if(s.orbital){const dm=30+G.wave*6;for(const e of G.en)if(!e.dead&&onScreen(e)){ring(e.x,e.y,30,'#9ef01a');hurt(e,dm,'ability')}}}
   if(G.k==='powers'){G.freeze=3.5;G.abilMax=LO.powers.cd;ring(p.x,p.y,Math.max(W,H),'#a0e9ff')}
+  if(G.k==='necro'){G.abilActive=5;G.abilMax=LO.necro.cd;ring(p.x,p.y,90,'#b8c0ff');for(const m of G.min)m.hp=m.max;
+    for(let i=0;i<3;i++){const a=i*2.09+rnd(0,1);raise(clamp(p.x+Math.cos(a)*40,20,W-20),clamp(p.y+Math.sin(a)*40,20,H-20),true)}}
   G.abilT=G.abilMax;
 }
 
@@ -434,6 +483,9 @@ function update(dt){
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
     if(!frozen){
       const sp=e.spd*(e.slow>0?.45:1);let ux=dx/d,uy=dy/d;
+      // Necromancer: a minion closer than you draws the attack, so the army shields you. Bosses ignore them.
+      if(G.min.length&&e.type!=='boss'){let bm=null,bd=d;for(const m of G.min){const md=Math.hypot(m.x-e.x,m.y-e.y);if(md<bd){bd=md;bm=m}}
+        if(bm){ux=(bm.x-e.x)/(bd||1);uy=(bm.y-e.y)/(bd||1)}}
       if(e.type==='spitter'){
         if(d<200){ux=-ux*.6;uy=-uy*.6}else if(d<260){const t=ux;ux=-uy*.5;uy=t*.5}
         e.shootT-=dt;if(e.shootT<=0&&d<420){e.shootT=2.4;shootE(e,Math.atan2(dy,dx),190)}
@@ -495,6 +547,7 @@ function waveClear(){
   if(!G.hitThisWave){const u=250*G.wave;G.score+=u;G.untouched++;sub+=' · untouched +'+u}
   if(G.k==='tech'){const sc=3+Math.floor(G.wave/2)+G.s.waveScrap;G.scrap+=sc;sub+=' · +'+sc+' scrap'}
   heal(G.s.maxHp*.25);G.bul=[];G.eb=[];
+  G.min=G.min.filter(m=>!m.temp);for(const m of G.min)m.hp=m.max; // the standing army rests between waves
   banner('Wave '+G.wave+' cleared',sub);
   setTimeout(()=>{if(!G||G.state!=='between')return;afterWave()},1300);
 }
@@ -661,6 +714,11 @@ function draw(){
     else if(f.k==='bolt'){cx.strokeStyle=f.c;cx.lineWidth=3;cx.beginPath();
       f.pts.forEach((q,i)=>{if(!i){cx.moveTo(q[0],q[1]);return}const pr=f.pts[i-1],mx=(pr[0]+q[0])/2+rnd(-10,10),my=(pr[1]+q[1])/2+rnd(-10,10);cx.lineTo(mx,my);cx.lineTo(q[0],q[1])});cx.stroke()}
     cx.globalAlpha=1}
+  // minions: pale ghosts with hollow eyes, fading as a Grave Call minion runs out of time
+  for(const m of G.min){cx.globalAlpha=m.temp?Math.min(.85,m.life/2):.85;cx.fillStyle=G.abilActive>0?'#e0e4ff':'#b8c0ff';
+    cx.beginPath();cx.arc(m.x,m.y,m.r,Math.PI,0);cx.lineTo(m.x+m.r,m.y+m.r);for(let q=0;q<3;q++){const x0=m.x+m.r-q*m.r*2/3;cx.lineTo(x0-m.r/3,m.y+m.r*.6);cx.lineTo(x0-m.r*2/3,m.y+m.r)}cx.closePath();cx.fill();
+    cx.globalAlpha=1;cx.fillStyle='#0e1116';cx.beginPath();cx.arc(m.x-m.r*.35,m.y-m.r*.15,m.r*.22,0,7);cx.arc(m.x+m.r*.35,m.y-m.r*.15,m.r*.22,0,7);cx.fill();
+    if(m.hp<m.max){cx.fillStyle='#000a';cx.fillRect(m.x-m.r,m.y-m.r-6,m.r*2,3);cx.fillStyle='#b8c0ff';cx.fillRect(m.x-m.r,m.y-m.r-6,m.r*2*Math.max(0,m.hp/m.max),3)}}
   // drones
   for(let i=0;i<s.drones;i++){const a=G.droneA+i*Math.PI*2/s.drones;cx.fillStyle=s.laser?'#80ffdb':'#b7e4c7';cx.beginPath();cx.arc(p.x+Math.cos(a)*42,p.y+Math.sin(a)*42,5,0,7);cx.fill()}
   // player
@@ -684,7 +742,7 @@ function hud(){
   $('hScore').textContent=G.score.toLocaleString();
   const f=G.p.hp/G.s.maxHp;$('hpfill').style.width=(f*100)+'%';$('hpfill').style.background=f>.5?'#95e06c':f>.25?'#ffd166':'#ef476f';
   $('hCombo').textContent=G.combo>=10?'×'+comboMult().toFixed(1)+' combo ('+G.combo+')':'';
-  $('hScrap').textContent=G.k==='tech'?G.scrap+' scrap':'';
+  $('hScrap').textContent=G.k==='tech'?G.scrap+' scrap':G.k==='necro'?'💀 '+G.min.filter(m=>!m.temp).length+'/'+G.s.maxMin:'';
   const a=$('abil'),ready=G.abilT<=0;
   a.className=ready?'ready':'';
   a.innerHTML=esc(G.L.ability)+'<span class="cd">'+(ready?G.L.icon:Math.ceil(G.abilT))+'</span>';
