@@ -33,6 +33,25 @@ Clear a wave and you pick an upgrade. Every fifth wave brings a boss, and beatin
 - **Fresh Strategy:** the first time you try an exact mix of upgrades with a loadout, the run earns 15% extra, so it pays to experiment.
 - High scores stay in your browser, with the top 50 kept for each loadout.
 
+## Enemies
+
+| From wave | Enemy | What it does |
+|---|---|---|
+| 1 | Grunt | Walks at you. |
+| 2 | Runner | Small and fast. |
+| 3 | Brute | Slow, tough and hits hard. |
+| 4 | Spitter | Keeps its distance and shoots. |
+| 6 | Splitter | Breaks into two fast shards when killed. |
+| 7 | Bomber | Stops beside you and blows up. Kill it first and the blast hits the enemies around it instead. |
+| 9 | Healer | Hangs back and heals the enemies near it. Kill it first. |
+| 5, 10, 15… | Boss | Fires rings of shots. Two at a time from wave 20. |
+
+Each new enemy is named on screen the first time you meet it.
+
+## Sound and vibration
+
+The 🔊 button at the top cycles sound and vibration, vibration only, and silent. Your choice is remembered. All sounds are generated in the browser, so there is nothing extra to download.
+
 ## Endless mode
 
 Enemies keep getting tougher, and from wave 10 their health compounds every wave. Once a loadout's own upgrades run low, **Overdrive** (×1.15 to all damage, stackable forever) appears on the upgrade screen. On the Tech Tree it opens at wave 25. With it, a good build can keep going indefinitely.
