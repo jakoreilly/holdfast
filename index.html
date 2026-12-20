@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0e1116">
-<title>Holdfast</title>
+<title>Holdfast · hold the centre against endless waves</title>
+<meta name="description" content="A free browser wave-survival game for phone or desktop. Pick a loadout, stack upgrades, survive the bosses, chase a high score. No install, no ads.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Holdfast">
+<meta property="og:description" content="Hold the centre against endless waves. Four loadouts, boss rewards, and an upgrade that never runs out.">
+<meta property="og:url" content="https://jakoreilly.github.io/holdfast/">
+<meta property="og:image" content="https://jakoreilly.github.io/holdfast/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
   :root{--bg:#0e1116;--panel:#171c24;--line:#2a3240;--ink:#e8edf4;--dim:#8a96a8;--accent:#ffd166;--good:#95e06c;--bad:#ef476f}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -26,10 +37,12 @@
   #abil .cd{display:block;font-size:20px;margin-top:2px}
   #banner{position:fixed;left:0;right:0;top:32%;text-align:center;font-size:30px;font-weight:800;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 2px 12px #000}
   #banner small{display:block;font-size:15px;font-weight:600;color:var(--accent);margin-top:4px}
-  .screen{position:fixed;inset:0;overflow-y:auto;background:rgba(14,17,22,.94);display:none;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+  .screen{position:fixed;inset:0;overflow-y:auto;background:rgba(14,17,22,.96);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:none;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px)}
   .screen.on{display:block}
   .wrap{max-width:520px;margin:0 auto}
-  h1{font-size:40px;letter-spacing:4px;margin:8px 0 2px;text-align:center}
+  h1{font-size:40px;letter-spacing:6px;margin:4px 0 2px;text-align:center;font-weight:900;background:linear-gradient(180deg,#fff 20%,var(--accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .logo{display:block;width:72px;height:72px;margin:6px auto 0;border-radius:18px;box-shadow:0 6px 28px rgba(255,209,102,.18)}
+  .foot{text-align:center;font-size:12px;color:var(--dim);margin:14px 0 4px}.foot a{color:var(--dim)}
   h2{font-size:22px;margin:4px 0 10px}
   .sub{color:var(--dim);text-align:center;margin:0 0 16px}
   .card{display:block;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 10px;color:var(--ink);font:inherit}
@@ -238,6 +251,7 @@ const IDEAS=[
 const keys={};
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;keys[e.key.toLowerCase()]=true;if(e.key===' '){e.preventDefault();useAbility()}if(e.key==='Escape')togglePause()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false}); // a key released while the window is unfocused never sends keyup
 let joy=null;
 cv.addEventListener('pointerdown',e=>{if(joy)return;joy={id:e.pointerId,ox:e.clientX,oy:e.clientY,x:e.clientX,y:e.clientY};try{cv.setPointerCapture(e.pointerId)}catch(_){}});
 cv.addEventListener('pointermove',e=>{if(!joy||e.pointerId!==joy.id)return;joy.x=e.clientX;joy.y=e.clientY;
@@ -541,7 +555,8 @@ function gameOver(){
   const entry={id:Date.now(),name:save.name||'Player',k,score:final,wave:G.wave,build:buildText(),kills:G.kills,date:new Date().toISOString().slice(0,10)};
   save.scores.push(entry);save.scores.sort((a,b)=>b.score-a.score);
   const mine=save.scores.filter(s=>s.k===k),rank=mine.findIndex(s=>s.id===entry.id)+1; // before the trim, or a low score ranks 0
-  save.scores=save.scores.slice(0,100);persist();
+  // Trim per loadout: a global top 100 lets the high-scoring loadouts push the others off the board entirely.
+  save.scores=ORDER.flatMap(x=>save.scores.filter(s=>s.k===x).slice(0,50)).sort((a,b)=>b.score-a.score);persist();
   const notTaken=(UP[k]||TREE.flatMap(r=>r[1])).filter(u=>!G.picks[u.id]);
   const untried=ORDER.filter(x=>!(save.sigs[x]&&save.sigs[x].length));
   let idea;
@@ -580,14 +595,16 @@ function renderBoard(tab,hl){
 }
 function renderMenu(){
   $('hud').style.display='none';$('abil').style.display='none';
-  let h='<div class="wrap"><h1>HOLDFAST</h1><p class="sub">Waves of enemies. One gift. Find your best strategy.</p>';
+  let h='<div class="wrap"><img class="logo" src="icon.svg" alt="" onerror="this.remove()"><h1>HOLDFAST</h1><p class="sub">Waves of enemies. One gift. Find your best strategy.</p>';
   for(const k of ORDER){const L=LO[k],best=save.scores.filter(s=>s.k===k)[0],tried=(save.sigs[k]||[]).length;
     h+='<button class="card" data-k="'+k+'" style="border-left:4px solid '+L.color+'"><div class="t">'+L.icon+' '+L.name+(tried?'':'<span class="tag">untried</span>')+'</div><div class="d">'+L.blurb+'</div>'+
       '<div class="m"><span>Ability: <b>'+L.ability+'</b></span><span>'+(best?'Best <b>'+best.score.toLocaleString()+'</b>':'No score yet')+'</span></div>'+
       '<div class="m"><span>'+tried+' strateg'+(tried===1?'y':'ies')+' tried</span><span>'+(best?'wave '+best.wave:'')+'</span></div></button>'}
   h+='<div class="note"><b>How to play:</b> drag anywhere to move. Attacks are automatic. Tap the round button for your ability. After each wave you pick an upgrade (Tech Tree spends scrap instead).</div>';
   h+='<div class="note"><b>🌱 Be inventive:</b> every new mix of upgrades earns a <b>+15% Fresh Strategy</b> bonus. Repeating a build earns nothing extra. Killing with your ability scores double.</div>';
-  h+='<button class="btn" id="mBoard">High scores</button></div>';
+  h+='<button class="btn" id="mBoard">High scores</button>';
+  if(!BRIDGE)h+='<p class="foot">Add to your home screen to play offline · <a href="https://github.com/jakoreilly/holdfast" target="_blank" rel="noopener">source</a></p>';
+  h+='</div>';
   $('menu').innerHTML=h;show('menu');
   $('menu').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>newGame(b.dataset.k));
   $('mBoard').onclick=()=>renderBoard('all');
@@ -600,7 +617,7 @@ function togglePause(){
     $('pRes').onclick=togglePause;$('pQuit').onclick=()=>{G.paused=false;gameOver()}}
   else hideScreens();
 }
-function show(id){hideScreens();$(id).classList.add('on')}
+function show(id){hideScreens();$(id).classList.add('on');$('banner').style.opacity=0} // a wave banner showing through a menu reads as a glitch
 function hideScreens(){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'))}
 let bannerT=null;
 function banner(t,sub){const b=$('banner');b.innerHTML=esc(t)+(sub?'<small>'+esc(sub)+'</small>':'');b.style.opacity=1;clearTimeout(bannerT);bannerT=setTimeout(()=>b.style.opacity=0,1600)}
@@ -681,6 +698,12 @@ function frame(now){
   draw();
   hudT-=dt;if(hudT<=0){hud();hudT=.08}
   requestAnimationFrame(frame);
+}
+// Installable and offline on its own site. Skipped inside the phone bridge, which serves this file sandboxed.
+const BRIDGE=location.pathname.includes('/artifacts/');
+if(!BRIDGE&&location.protocol==='https:'){
+  const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.appendChild(l);
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 renderMenu();
 requestAnimationFrame(frame);

@@ -1,0 +1,14 @@
+{
+  "name": "holdfast",
+  "private": true,
+  "description": "Holdfast: a browser wave-survival game in one HTML file.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node test/smoke.mjs",
+    "serve": "node test/serve.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
