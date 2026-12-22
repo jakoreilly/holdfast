@@ -17,7 +17,7 @@ async function page() {
   return { p, ctx, errors };
 }
 
-for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
+await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
   const { p, ctx, errors } = await page();
   const r = await p.evaluate(k => {
     newGame(k);
@@ -25,9 +25,10 @@ for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
     for (let i = 0; i < 60 * 60 * 4 && G.state !== 'over'; i++) {
       if (G.state === 'tree') {
         for (let g = 0; g < 50; g++) {
-          const b = [...document.querySelectorAll('#tree [data-n]:not([disabled])')];
+          const b = [...document.querySelectorAll('#tree .node.can')];
           if (!b.length) break;
           b[Math.floor(Math.random() * b.length)].click();
+          document.getElementById('buy').click();
         }
         document.getElementById('goWave').click();
       }
@@ -44,6 +45,69 @@ for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
   console.log(`${k.padEnd(6)} wave ${r.wave} after ${r.mins} min (${r.state})`);
   if (errors.length) failures.push(`${k}: page error: ${errors[0]}`);
   if (r.wave < 2) failures.push(`${k}: never got past wave 1`);
+  await ctx.close();
+}));
+
+// Deep waves: a player who cannot die meets every boss, twist, arena and pickup, with frames drawn along the way.
+await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
+  const { p, ctx, errors } = await page();
+  const r = await p.evaluate(k => {
+    newGame(k);
+    const bosses = new Set(), twists = new Set(), take = takeDrop;
+    let drops = 0;
+    takeDrop = o => { drops++; take(o); };
+    for (let w = 1; w <= 26; w++) {
+      G.wave = w - 1; G.next = [null, 'swarm', 'iron', 'volley', 'blitz', 'keg', 'gold'][w % 7]; startWave(); G.s.mult = 1 + w * w / 3;
+      if (G.twist) twists.add(G.twist);
+      for (let i = 0; i < 60 * 25 && G.state === 'play'; i++) {
+        G.p.hp = G.s.maxHp; if (G.abilT <= 0) useAbility();
+        joy = { id: 0, ox: 0, oy: 0, x: 60 * Math.cos(i / 50), y: 60 * Math.sin(i / 50) };
+        for (const e of G.en) if (e.type === 'boss') bosses.add(e.bk);
+        update(1 / 60); if (i % 40 === 0) { draw(); hud(); }
+      }
+      if (G.state === 'between') afterWave();
+      if (G.state === 'legend') document.querySelector('#pick [data-l]').click();
+    }
+    joy = null;
+    return { wave: G.wave, bosses: bosses.size, twists: twists.size, drops, nan: [G.score, G.p.x, G.p.y, G.p.hp].some(v => !Number.isFinite(v)) };
+  }, k);
+  console.log(`deep   ${k.padEnd(6)} ${JSON.stringify(r)}`);
+  if (r.wave !== 26 || r.bosses !== 3 || r.twists !== 6 || !r.drops || r.nan) failures.push(`deep ${k}: ${JSON.stringify(r)}`);
+  if (errors.length) failures.push(`deep ${k}: page error: ${errors[0]}`);
+  await ctx.close();
+}));
+
+// A saved run survives a reload with the same cards on offer and is gone once the run ends. Old saves still load.
+{
+  const { p, ctx, errors } = await page();
+  const snap = () => p.evaluate(() => JSON.stringify([G.k, G.wave, G.score, G.s, G.picks, G.rerolls, [...document.querySelectorAll('#pick .t span:first-child')].map(x => x.textContent).sort()]));
+  await p.evaluate(() => { newGame('gun'); G.wave = 6; G.score = 1234; UP.gun[0].a(G.s); G.picks.twin = 1; G.state = 'between'; openPick(); });
+  const before = await snap();
+  await p.reload();
+  await p.evaluate(() => document.getElementById('mCont').click());
+  const same = await snap() === before;
+  const r = await p.evaluate(() => {
+    document.getElementById('reroll').click(); const rerolls = G.rerolls;
+    const dmg = G.s.dmg, hp = G.p.hp, d = delta(UP.gun[2]); delta(UP.gun[7]); const pure = G.s.dmg === dmg && G.p.hp === hp;
+    document.querySelector('#pick [data-i]').click(); const playing = G.state === 'play'; gameOver();
+    return { rerolls, d, pure, playing, gone: !save.run };
+  });
+  console.log(`resume ${JSON.stringify({ same, ...r })}`);
+  if (!same || r.rerolls !== 1 || r.d !== 'Damage 10 → 13' || !r.pure || !r.playing || !r.gone) failures.push(`resume: ${JSON.stringify({ same, ...r })}`);
+  await p.evaluate(() => localStorage.setItem('holdfast.v1', JSON.stringify({ scores: [{ id: 1, name: 'Old', k: 'sword', score: 999, wave: 9, build: 'x', kills: 1, date: '' }], sigs: { sword: ['a'] }, name: 'Old', feel: 1, zoom2: .8 })));
+  await p.reload();
+  const old = await p.evaluate(() => ({ n: save.scores.length, zoom: ZOOM, feel: FEEL, name: save.name }));
+  if (old.n !== 1 || old.zoom !== .8 || old.feel !== 1 || old.name !== 'Old') failures.push(`old save: ${JSON.stringify(old)}`);
+  // Every screen opens, and nothing on it is wider than the phone.
+  const wide = await p.evaluate(() => {
+    const bad = [], check = id => { const el = document.getElementById(id); if (!el.classList.contains('on') || el.scrollWidth > el.clientWidth) bad.push(id); };
+    renderSettings(renderMenu); check('settings'); renderGuide(); check('guide'); renderBoard('all'); check('board'); renderMenu(); check('menu');
+    newGame('tech'); check('tree'); G.scrap = 500; openTree(); if (!buyNode('d1') || buyNode('d3')) bad.push('buying'); openTree(); check('tree');
+    document.getElementById('goWave').click(); togglePause(); check('pause'); togglePause();
+    G.wave = 5; openLegend(); check('pick'); gameOver(); check('over'); return bad;
+  });
+  if (wide.length) failures.push(`screens: ${wide}`);
+  if (errors.length) failures.push(`resume: page error: ${errors[0]}`);
   await ctx.close();
 }
 
@@ -62,7 +126,7 @@ for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
 }
 
 // New enemies: a Splitter leaves shards, a shot Bomber blows up on the enemies around it, a Healer heals,
-// a Bomber that reaches you detonates, and the sound toggle cycles without errors.
+// a Bomber that reaches you detonates, and the sound setting switches without errors.
 {
   const { p, ctx, errors } = await page();
   const r = await p.evaluate(() => {
@@ -79,11 +143,12 @@ for (const k of ['gun', 'sword', 'tech', 'powers', 'necro']) {
     G.en = []; G.p.inv = 0; const hp0 = G.p.hp;
     const b2 = at('bomber', G.p.x + 40, G.p.y); for (let i = 0; i < 120 && !b2.dead; i++) update(1 / 60);
     const blew = b2.dead && G.p.hp < hp0;
-    for (let i = 0; i < 4; i++) cycleFeel();
+    renderSettings(renderMenu);
+    for (const j of [1, 2, 0]) document.querySelector(`#settings [data-r="0"][data-j="${j}"]`).click();
     return { shards, nearHurt, healed, blew, feel: FEEL };
   });
   console.log(`enemy  ${JSON.stringify(r)}`);
-  if (r.shards !== 2 || !r.nearHurt || !r.healed || !r.blew) failures.push(`enemies: ${JSON.stringify(r)}`);
+  if (r.shards !== 2 || !r.nearHurt || !r.healed || !r.blew || r.feel !== 0) failures.push(`enemies: ${JSON.stringify(r)}`);
   if (errors.length) failures.push(`enemies: page error: ${errors[0]}`);
   await ctx.close();
 }
