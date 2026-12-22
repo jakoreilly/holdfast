@@ -140,7 +140,8 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
     G.en = [];
     const heal = at('healer', 200, 200), hurtOne = at('brute', 230, 200); hurtOne.hp = hurtOne.max / 2; heal.shootT = 0;
     update(1 / 60); const healed = hurtOne.hp > hurtOne.max / 2;
-    G.en = []; G.p.inv = 0; const hp0 = G.p.hp;
+    // The gun fires on its own and a lucky critical would kill this one before it arrives, so its shots do nothing here.
+    G.en = []; G.p.inv = 0; G.s.mult = 0; const hp0 = G.p.hp;
     const b2 = at('bomber', G.p.x + 40, G.p.y); for (let i = 0; i < 120 && !b2.dead; i++) update(1 / 60);
     const blew = b2.dead && G.p.hp < hp0;
     renderSettings(renderMenu);
