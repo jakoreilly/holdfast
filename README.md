@@ -101,6 +101,7 @@ npx playwright install chromium
 npm run serve               # http://127.0.0.1:8080
 npm test                    # headless bot plays every loadout; fails on any page error
 node test/shots.mjs out     # screenshots of every screen and arena
+node test/og.mjs            # rebuilds og.jpg, the link preview picture
 ```
 
 `?auto=gun` (or `sword`, `tech`, `powers`, `necro`) starts a run straight away, which is handy when testing.
