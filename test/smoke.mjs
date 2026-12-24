@@ -57,7 +57,7 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
     let drops = 0;
     takeDrop = o => { drops++; take(o); };
     for (let w = 1; w <= 26; w++) {
-      G.wave = w - 1; G.next = [null, 'swarm', 'iron', 'volley', 'blitz', 'keg', 'gold'][w % 7]; startWave(); G.s.mult = 1 + w * w / 3;
+      G.wave = w - 1; G.next = [null, 'swarm', 'iron', 'volley', 'blitz', 'keg', 'gold', 'night'][w % 8]; startWave(); G.s.mult = 1 + w * w / 3;
       if (G.twist) twists.add(G.twist);
       for (let i = 0; i < 60 * 25 && G.state === 'play'; i++) {
         G.p.hp = G.s.maxHp; if (G.abilT <= 0) useAbility();
@@ -72,7 +72,7 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
     return { wave: G.wave, bosses: bosses.size, twists: twists.size, drops, nan: [G.score, G.p.x, G.p.y, G.p.hp].some(v => !Number.isFinite(v)) };
   }, k);
   console.log(`deep   ${k.padEnd(6)} ${JSON.stringify(r)}`);
-  if (r.wave !== 26 || r.bosses !== 3 || r.twists !== 6 || !r.drops || r.nan) failures.push(`deep ${k}: ${JSON.stringify(r)}`);
+  if (r.wave !== 26 || r.bosses !== 5 || r.twists !== 7 || !r.drops || r.nan) failures.push(`deep ${k}: ${JSON.stringify(r)}`);
   if (errors.length) failures.push(`deep ${k}: page error: ${errors[0]}`);
   await ctx.close();
 }));
@@ -101,7 +101,7 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
   // Every screen opens, and nothing on it is wider than the phone.
   const wide = await p.evaluate(() => {
     const bad = [], check = id => { const el = document.getElementById(id); if (!el.classList.contains('on') || el.scrollWidth > el.clientWidth) bad.push(id); };
-    renderSettings(renderMenu); check('settings'); renderGuide(); check('guide'); renderBoard('all'); check('board'); renderMenu(); check('menu');
+    renderSettings(renderMenu); check('settings'); renderGuide(); check('guide'); renderBoard('all'); check('board'); renderDaily(); check('daily'); renderForge(); check('forge'); renderForge('medals'); check('forge'); renderMenu(); check('menu');
     newGame('tech'); check('tree'); G.scrap = 500; openTree(); if (!buyNode('d1') || buyNode('d3')) bad.push('buying'); openTree(); check('tree');
     document.getElementById('goWave').click(); togglePause(); check('pause'); togglePause();
     G.wave = 5; openLegend(); check('pick'); gameOver(); check('over'); return bad;
@@ -151,6 +151,72 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
   console.log(`enemy  ${JSON.stringify(r)}`);
   if (r.shards !== 2 || !r.nearHurt || !r.healed || !r.blew || r.feel !== 0) failures.push(`enemies: ${JSON.stringify(r)}`);
   if (errors.length) failures.push(`enemies: page error: ${errors[0]}`);
+  await ctx.close();
+}
+
+// The seal, fusions, the late enemies, hazards, the Forge and the credit for older saves.
+{
+  const { p, ctx, errors } = await page();
+  const r = await p.evaluate(() => {
+    const at = (t, x, y) => { spawnEnemy(t, { x, y }); const e = G.en[G.en.length - 1]; if (e.elite) { e.elite = false; } return e; };
+    const fresh = k => { newGame(k); G.wave = 12; G.toSpawn = 0; G.en = []; G.s.mult = 0; G.introQ = []; };
+    const out = {};
+    fresh('gun'); G.s.mult = 1; G.atkT = 99; G.toSpawn = 1; G.spawnT = 99; G.seal = .999; G.p.hp = 50;
+    const near = at('brute', W / 2 + 90, H / 2), far = at('brute', 20, 20); far.spd = 0; update(1 / 60);
+    out.seal = G.sealN === 1 && near.hp <= near.max * .51 && far.hp === far.max && G.p.hp > 50;
+    G.toSpawn = 0; G.en = [near]; const s0 = G.seal; update(1 / 60); out.noFarm = G.seal === s0;
+    fresh('gun'); G.s.mult = 1; const b = at('bulwark', 200, 200); b.face = 0;
+    const hit = x => { const h = b.hp = b.max; hurt(b, 2, 'gun', x, 200); return h - b.hp; };
+    out.shield = Math.abs(hit(300) - .6) < .01 && Math.abs(hit(100) - 2) < .01;
+    const ph = at('phantom', 210, 210); ph.fade = 1; hurt(ph, 1e6, 'gun'); out.phantom = !ph.dead && nearest(210, 210, 5) !== ph;
+    G.en = [at('grunt', 100, 100)]; G.p.x = 300; G.p.y = 600; G.haz = [{ k: 'vent', x: 100, y: 100, r: 58, warn: .001, life: 0, tick: 0 }]; const hp = G.p.hp; update(1 / 60);
+    out.vent = !G.haz.length && G.p.hp === hp && G.dmgBy.arena > 0;
+    G.eb = []; G.en = [at('brute', G.p.x, G.p.y)]; G.freeze = 1; G.p.inv = 0; update(1 / 60); out.frozenSafe = G.p.hp === hp;
+    fresh('gun'); G.picks = { pierce: 1, bounce: 1 }; G.state = 'between'; openPick();
+    out.fusion = document.querySelector('#pick .card.fuse .t span').textContent === 'Shatter Rounds'; document.querySelector('#pick .card.fuse').click();
+    out.taken = G.s.splinter === true && G.state === 'play';
+    // every fusion's parts exist
+    out.parts = ORDER.every(k => (FUSE[k] || []).every(u => u.need.every(n => UP[k].some(x => x.id === n))));
+    save.embers = 200; save.forge = {}; renderForge(); document.querySelector('#forge [data-f=heart]').click(); document.querySelector('#forge [data-f=start]').click();
+    newGame('gun'); out.forge = save.embers === 128 && G.s.maxHp === 108 && G.state === 'pick';
+    renderForge(); document.getElementById('fReset').click(); out.refund = save.embers === 200;
+    return out;
+  });
+  await p.evaluate(() => localStorage.setItem('holdfast.v1', JSON.stringify({ scores: [{ id: 1, name: 'Old', k: 'sword', score: 999, wave: 12, build: 'x', kills: 1, date: '' }], sigs: {} })));
+  await p.reload();
+  r.credit = await p.evaluate(() => save.embers === 18);
+  console.log(`depth  ${JSON.stringify(r)}`);
+  for (const k in r) if (r[k] !== true) failures.push(`depth: ${k}`);
+  if (errors.length) failures.push(`depth: page error: ${errors[0]}`);
+  await ctx.close();
+}
+
+// A daily run is the same for everyone: same waves whatever chance does elsewhere, same cards, its own save, its own scores.
+{
+  const { p, ctx, errors } = await page();
+  const r = await p.evaluate(() => {
+    const out = {}, K = k => { for (let i = 1; i < 400; i++) { const d = new Date(2027, 0, i), s = dayStr(d); if (dailyOf(s).k === k) return s; } };
+    const day = K('gun'); today = () => day;
+    const play = burn => {
+      newDaily(); const seen = [];
+      for (let w = 0; w < 6; w++) {
+        for (let i = 0; i < burn; i++) Math.random();
+        G.en = []; for (let i = 0; i < 12; i++) { spawnEnemy(pickType()); const e = G.en[G.en.length - 1]; seen.push(e.type, Math.round(e.x), Math.round(e.y), e.elite); if (burn) spawnEnemy('shard', { x: 9, y: 9 }); }
+        G.en = []; G.toSpawn = 0; waveClear(); seen.push(G.next); openPick(); seen.push([...document.querySelectorAll('#pick .t span:first-child')].map(x => x.textContent).join()); document.querySelector('#pick [data-i]').click();
+      }
+      return JSON.stringify(seen);
+    };
+    out.same = play(0) === play(7);
+    save.run = { v: 1, k: 'gun', wave: 3 }; G.wave = 7; G.score = 500; gameOver();
+    out.kept = save.run.wave === 3 && !save.runD && save.daily[day].score === 500 && save.scores.length === 0;
+    newDaily(); G.wave = 3; G.score = 100; gameOver(); out.best = save.daily[day].score === 500 && save.daily[day].tries === 2;
+    save.forge = { heart: 5 }; newDaily(); out.fair = G.s.maxHp === 100;
+    out.rules = Array.from({ length: 300 }, (_, i) => dailyOf('d' + i)).every(d => RULES[d.rule] && !(d.k === 'tech' && RULES[d.rule].cards));
+    return out;
+  });
+  console.log(`daily  ${JSON.stringify(r)}`);
+  for (const k in r) if (r[k] !== true) failures.push(`daily: ${k}`);
+  if (errors.length) failures.push(`daily: page error: ${errors[0]}`);
   await ctx.close();
 }
 

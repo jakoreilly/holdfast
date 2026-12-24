@@ -8,7 +8,7 @@
 <meta name="description" content="A free browser wave-survival game for phone or desktop. Pick a loadout, stack upgrades, survive the bosses, chase a high score. No install, no ads.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Holdfast">
-<meta property="og:description" content="Hold the centre against endless waves. Five loadouts, boss rewards, and an upgrade that never runs out.">
+<meta property="og:description" content="Hold the centre against endless waves. Five loadouts, a daily challenge, upgrade fusions and bosses that fight back.">
 <meta property="og:url" content="https://jakoreilly.github.io/holdfast/">
 <meta property="og:image" content="https://jakoreilly.github.io/holdfast/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -86,6 +86,8 @@
   .card .dl{font-size:14px;font-weight:700;color:var(--good);margin-top:3px}
   .card .pips{margin-top:8px;max-width:150px}
   .card.gold{border-color:var(--accent);background:linear-gradient(180deg,#332b18,var(--panel))}
+  .card.fuse{border-color:#c77dff;background:linear-gradient(180deg,#2c1f40,var(--panel))}
+  .card .fx{font-size:13px;font-weight:700;color:#d9b3ff;margin-top:4px}
   /* tech tree */
   .rt{font-size:14px;color:var(--dim);margin:10px 0 5px;font-weight:700}
   .nodes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -114,6 +116,11 @@
   .foe{display:grid;grid-template-columns:60px 1fr;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}.foe canvas{width:60px;height:60px}.foe b{color:var(--ink);font-size:16px}
   input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0f141d;color:var(--ink);font:inherit;font-size:16px}
   label{font-size:13px;color:var(--dim);margin-top:12px;display:block}
+  .dmg{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px;color:var(--dim)}.dmg i{display:block;height:9px;border-radius:4px;background:var(--accent)}.dmg b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .perk{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}.perk .ic{font-size:26px;text-align:center}.perk b{color:var(--ink);font-size:16px}.perk .pips{max-width:120px;margin-top:6px}
+  .perk .btn{margin:0;width:88px;min-height:46px;padding:6px;font-size:14px}.perk .btn:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .perk.off{opacity:.62}.perk.got b{color:var(--good)}
+  #toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 132px);margin:0 auto;max-width:420px;text-align:center;background:#2a2314;border:1px solid var(--accent);border-radius:14px;padding:10px 12px;font-size:14px;font-weight:700;pointer-events:none;opacity:0;transition:opacity .3s}#toast.on{opacity:1}
   @media(max-height:860px){#heroCv{width:210px;height:190px}}
   @media(max-height:720px){#heroCv{width:150px;height:135px}h1{font-size:34px}}
   @media(prefers-reduced-motion:reduce){.screen.on{animation:none}#banner{transition:none}}
@@ -143,6 +150,9 @@
 <div class="screen" id="pause"></div>
 <div class="screen" id="settings"></div>
 <div class="screen" id="guide"></div>
+<div class="screen" id="daily"></div>
+<div class="screen" id="forge"></div>
+<div id="toast" role="status"></div>
 
 <script>
 'use strict';
@@ -156,7 +166,13 @@ addEventListener('resize',resize);resize();
 
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+// Everything the player should be able to compare on a daily run (waves, spawns, cards) draws from R(): the day's own
+// number sequence on a daily run, ordinary chance otherwise. Looks and critical hits stay on Math.random.
+const R=()=>G&&G.rng?G.rng():Math.random();
+function seeded(n){let a=n>>>0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// Restarted at each wave and each deal, so what you did in one wave cannot change what the next one holds.
+function reseed(n){if(G.day)G.rng=seeded(dailyOf(G.day).seed+n*7919)}
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const wrapA=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
 
@@ -166,6 +182,13 @@ let save;try{save=JSON.parse(localStorage.getItem(STORE))||{}}catch(e){save={}}
 save.scores=save.scores||[];save.sigs=save.sigs||{};save.name=save.name||'';
 function persist(){try{localStorage.setItem(STORE,JSON.stringify(save))}catch(e){}}
 save.seenE=save.seenE||{};
+save.daily=save.daily||{};
+// Lifetime record, embers and the Forge arrived together. Older saves are credited for the best run of each loadout.
+if(!save.st){
+  save.st={kills:0,erupt:0,best:{},bosses:{},twists:{}};save.forge={};save.medals={};save.embers=0;
+  for(const x of save.scores)save.st.best[x.k]=Math.max(save.st.best[x.k]||0,x.wave||0);
+  for(const k in save.st.best)save.embers+=Math.round(save.st.best[k]*1.5);
+}
 
 // ---------- sound and buzz ----------
 // Every sound is synthesised with WebAudio, so there is nothing to download. Browsers only allow audio after
@@ -210,7 +233,7 @@ function sfx(n){if(FEEL!==0||!AC||AC.state!=='running')return;const S=SND[n],now
   if(now-(sfxLast[n]??-9)<S[0])return;sfxLast[n]=now;try{S[1]()}catch(e){}}
 function buzz(pat){if(FEEL===2)return;try{navigator.vibrate&&navigator.vibrate(pat)}catch(e){}}
 if(ZOOMS.includes(save.zoom2)){ZOOM=save.zoom2;resize()} // zoom2: saves from before the canvas-size fix were picked at double size
-function setZoom(z){ZOOM=z;save.zoom2=z;persist();const ow=W,oh=H;resize();if(G&&G.p){const sx=W/ow,sy=H/oh;G.p.x*=sx;G.p.y*=sy;for(const o of G.sent.concat(G.mines,G.drops)){o.x*=sx;o.y*=sy}}}
+function setZoom(z){ZOOM=z;save.zoom2=z;persist();const ow=W,oh=H;resize();if(G&&G.p){const sx=W/ow,sy=H/oh;G.p.x*=sx;G.p.y*=sy;for(const o of G.sent.concat(G.mines,G.drops,G.haz)){o.x*=sx;o.y*=sy}}}
 
 // ---------- loadouts ----------
 const LO={
@@ -300,6 +323,8 @@ const TREE=[
   ['Salvage',[{id:'v1',name:'Scrap Magnet',cost:10,desc:'Every kill drops scrap, not 6 in 10',a:s=>{s.scrapChance=1}},
               {id:'v2',name:'Recycler',cost:14,step:6,desc:'+3 scrap for each cleared wave',repeat:true,max:5,a:s=>{s.waveScrap+=3}},
               {id:'v3',name:'Nanobots',cost:16,step:8,desc:'Heal 1.5 health per second (up to 6 times)',repeat:true,max:6,a:s=>{s.regen+=1.5}}]],
+  ['Fusion (each needs two finished rows)',[{id:'Fhive',name:'Rocket Hive',cost:35,need:['d3','s3'],desc:'Drone shots explode',a:s=>{s.droneSplash=42}},
+              {id:'Faegis',name:'Mine Aegis',cost:35,need:['h3','m3'],desc:'A blocked hit throws out a ring of six mines',a:s=>{s.aegis=true}}]],
 ];
 // Boss rewards: after every boss wave, pick one of three. Each can be taken once per run.
 const LEGEND={
@@ -322,10 +347,26 @@ const LEGEND={
     {id:'Llegion',name:'Endless Legion',desc:'+4 minions at once, and every kill rises',a:s=>{s.maxMin+=4;s.raise=1}},
     {id:'Lwraith',name:'Wraith Lord',desc:'Minions move 60% faster, hit 50% harder and grow larger',a:s=>{s.mSpd*=1.6;s.mDmg*=1.5;s.minR=1.4}}],
 };
+// Fusions: own both parts and the next deal always holds the fused card. Once per run.
+const FUSE={
+  gun:[
+    {id:'Fshat',name:'Shatter Rounds',need:['pierce','bounce'],desc:'Every bullet breaks into two splinters on its first hit',a:s=>{s.splinter=true}},
+    {id:'Fgat',name:'Gatling',need:['trigger','hot'],desc:'Keep firing and you speed up, to twice as fast',a:s=>{s.spin=true}}],
+  sword:[
+    {id:'Fcycl',name:'Cyclone',need:['wide','wave'],desc:'Each swing throws three waves instead of one',a:s=>{s.waveN=3}},
+    {id:'Ffury',name:'Blood Fury',need:['leech','heavy'],desc:'Below half health, your sword does double damage',a:s=>{s.fury=true}}],
+  powers:[
+    {id:'Fcold',name:'Deep Freeze',need:['frost','chain'],desc:'Chilled enemies burst when they die, and the cold spreads',a:s=>{s.cold=true}},
+    {id:'Fsun',name:'Living Sun',need:['aura','volt'],desc:'Fire Aura reaches 60% further and burns twice as hot',a:s=>{s.auraR=115;s.aura*=2}}],
+  necro:[
+    {id:'Fund',name:'Undying',need:['bone','restless'],desc:'A minion gets back up the first time it falls',a:s=>{s.undying=true}},
+    {id:'Freap',name:'Reaper',need:['grave','soul'],desc:'Your soul bolt goes through 3 enemies, and its kills always rise',a:s=>{s.reap=true}}],
+};
 // Overdrive: the endless card. Fills the pick screen once a build's own cards run low, and multiplies
 // all damage, so it keeps pace with enemy health (x1.15 a wave from wave 10).
 const OVERDRIVE={id:'od',name:'Overdrive',desc:'×1.15 all damage, multiplied in. Stacks forever',max:Infinity,a:s=>{s.mult*=1.15}};
 const NAMES={od:'Overdrive'};
+for(const k in FUSE)for(const u of FUSE[k]){u.max=1;NAMES[u.id]='⚗️ '+u.name}
 for(const k in LEGEND)for(const u of LEGEND[k])NAMES[u.id]='★ '+u.name;
 for(const k in UP)for(const u of UP[k])NAMES[u.id]=u.name;
 for(const [,row] of TREE)for(const n of row)NAMES[n.id]=n.name;
@@ -339,12 +380,20 @@ const ET={
   shard:{r:8,hp:9,spd:120,dmg:5,pts:5,scrap:0,color:'#c8a2f5'},
   bomber:{r:13,hp:16,spd:92,dmg:24,pts:25,scrap:2,color:'#3a3f58'},
   healer:{r:13,hp:30,spd:48,dmg:8,pts:35,scrap:3,color:'#f15bb5'},
+  bulwark:{r:16,hp:52,spd:46,dmg:16,pts:45,scrap:4,color:'#5b8fb9'},
+  phantom:{r:12,hp:30,spd:78,dmg:14,pts:45,scrap:3,color:'#7fe0d0'},
+  drummer:{r:14,hp:44,spd:46,dmg:8,pts:50,scrap:4,color:'#e0a030'},
   boss:{r:36,hp:450,spd:42,dmg:22,pts:600,scrap:20,color:'#ff006e'},
 };
 
 // Shown once ever, the first time each type turns up, so a new player learns what it does.
 const INTRO={spitter:['Spitter','Keeps its distance and shoots'],splitter:['Splitter','Breaks into two when killed'],
-  bomber:['Bomber','Stops and blows up near you. Kill it first and it blows up on them'],healer:['Healer','Heals enemies around it. Kill it first']};
+  bomber:['Bomber','Stops and blows up near you. Kill it first and it blows up on them'],healer:['Healer','Heals enemies around it. Kill it first'],
+  bulwark:['Bulwark','Its shield stops most of a hit from the front. Circle round it'],phantom:['Phantom','Fades out and cannot be hit. Move away until it is solid'],drummer:['Drummer','Its beat makes enemies near it faster. Kill it first'],
+  seal:['The seal','Stand on it to charge it. When it is full, it erupts'],
+  hz_vent:['Ember vents','Leave the circle before it blows. It burns enemies too'],hz_ice:['Ice bursts','They slow you, and enemies even more'],
+  hz_spore:['Spore clouds','They hurt anyone standing in them'],hz_well:['Void wells','They drag everything in, then burst']};
+const foeName=e=>e.type==='boss'?BOSSES[e.bk].name:(/^[aeiou]/.test(e.type)?'an ':'a ')+e.type[0].toUpperCase()+e.type.slice(1);
 const BOMB_R=85;
 
 const IDEAS=[
@@ -359,6 +408,9 @@ const IDEAS=[
   'Vampire Edge plus Armour Plate: can a sword player just stand and fight?',
   'Try never using your ability at all. Is it better or worse?',
   'Necromancer with Corpse Blast and Restless Dead: every death is a weapon twice over.',
+  'Look for ⚗️ on a card: it tells you which other card it fuses with.',
+  'The seal takes half the health of everything near it. Save it for a crowd.',
+  'Arena hazards hurt enemies as well. Stand near one and let them walk through it.',
 ];
 
 // ---------- settings ----------
@@ -367,13 +419,13 @@ const SET=save.set=Object.assign({calm:!!(window.matchMedia&&matchMedia('(prefer
 function applySet(){document.body.classList.toggle('left',SET.left);persist()}
 
 // ---------- arenas, wave twists and bosses ----------
-// A new arena every five waves. Looks only: nothing about how the game plays depends on it.
+// A new arena every five waves. haz: what the floor does there (see hazards). The Keep is always safe.
 const THEMES=[
   {name:'The Keep',base:'#1b2331',lo:'#0d1119',tile:'#232d3e',line:'#101620',glow:'#ffd166'},
-  {name:'Ember Fields',base:'#30201f',lo:'#140c0e',tile:'#3b2825',line:'#170d0d',glow:'#ff8c42'},
-  {name:'Frost Hollow',base:'#1c3040',lo:'#0b151e',tile:'#254054',line:'#0d1a25',glow:'#8be3ff'},
-  {name:'Blight Marsh',base:'#1f3029',lo:'#0c1511',tile:'#283e34',line:'#0e1914',glow:'#a3e635'},
-  {name:'The Void',base:'#2a1f3d',lo:'#100b1a',tile:'#362850',line:'#130d20',glow:'#d08bff'},
+  {name:'Ember Fields',base:'#30201f',lo:'#140c0e',tile:'#3b2825',line:'#170d0d',glow:'#ff8c42',haz:'vent'},
+  {name:'Frost Hollow',base:'#1c3040',lo:'#0b151e',tile:'#254054',line:'#0d1a25',glow:'#8be3ff',haz:'ice'},
+  {name:'Blight Marsh',base:'#1f3029',lo:'#0c1511',tile:'#283e34',line:'#0e1914',glow:'#a3e635',haz:'spore'},
+  {name:'The Void',base:'#2a1f3d',lo:'#100b1a',tile:'#362850',line:'#130d20',glow:'#d08bff',haz:'well'},
 ];
 const themeOf=w=>Math.floor((Math.max(1,w)-1)/5)%THEMES.length;
 // Twists: from wave 4 about half of the ordinary waves have one. The upgrade screen says which is next, so it can shape the pick.
@@ -385,26 +437,136 @@ const TWISTS={
   blitz:{name:'Blitz',icon:'💨',desc:'Everything moves 20% faster',n:.85,spd:1.2,gap:.75,from:7},
   keg:{name:'Powder keg',icon:'💣',desc:'Mostly bombers. Shoot them in the crowd',n:.8,bias:'bomber',from:8},
   gold:{name:'Gold hunt',icon:'👑',desc:'Many gold elites: tough, triple points, more pickups',n:.7,elite:.35,from:9},
+  night:{name:'Nightfall',icon:'🌑',desc:'You only see what is close to you',n:.8,from:11},
 };
-function rollTwist(w){if(w<4||w%5===0||Math.random()<.5)return null;const c=Object.keys(TWISTS).filter(k=>TWISTS[k].from<=w);return c[Math.floor(Math.random()*c.length)]}
+function rollTwist(w){if(w<4||w%5===0||R()<.5)return null;const c=Object.keys(TWISTS).filter(k=>TWISTS[k].from<=w);return c[Math.floor(R()*c.length)]}
 const BOSSES=[
   {name:'The Warden',color:'#ff2e63',desc:'Fires rings of shots. Slip through the gaps'},
   {name:'The Ram',color:'#ff8c2e',desc:'Lines up, then charges. Step out of the red lane'},
   {name:'The Broodmother',color:'#a855f7',desc:'Spits fans of shots and hatches shards'},
+  {name:'The Lantern',color:'#ffe14d',desc:'Sweeps beams of light. Walk round with them'},
+  {name:'The Hollow King',color:'#6ee7d8',desc:'Vanishes, then spins out a spiral of shots'},
 ];
-const bossKind=(w,i)=>(Math.max(1,Math.floor(w/5))-1+i)%BOSSES.length;
+// In a pair, the second is two places on, so the two newest never arrive together. bossOff: where this run starts in the list.
+const bossKind=(w,i)=>(Math.max(1,Math.floor(w/5))-1+i*2+(G?G.bossOff:0))%BOSSES.length;
 // Each boss speeds up below half health.
 function bossAct(e,dt,dx,dy,d){
   const mad=e.hp<e.max/2;
   if(mad&&!e.mad){e.mad=true;ring(e.x,e.y,90,'#ff5d73');floatTxt(e.x,e.y-e.r-14,'Enraged!','#ff8fa0');sfx('boss')}
   if(e.charge>0){e.charge-=dt;e.x+=e.cvx*dt;e.y+=e.cvy*dt;return}
   if(e.wind>0){e.wind-=dt;if(e.wind<=0){e.charge=.55;e.cvx=Math.cos(e.ca)*560;e.cvy=Math.sin(e.ca)*560;sfx('swing')}return}
+  if(e.beamW>0){e.beamW-=dt;if(e.beamW<=0){e.beam=mad?3.2:2.6;sfx('zap')}return}
+  if(e.beam>0){e.beam-=dt;e.ba+=e.bs*dt;
+    for(let i=0;i<e.bn;i++){const a=e.ba+i*Math.PI*2/e.bn,c=Math.cos(a),n=Math.sin(a);if(dx*c+dy*n>0&&Math.abs(dy*c-dx*n)<G.p.r+4){damagePlayer(14*waveDmg(),foeName(e));break}}
+    if(e.beam<=0)e.shootT=mad?1.4:2.4;return}
+  if(e.tpW>0){e.tpW-=dt;if(e.tpW<=0){ring(e.x,e.y,60,'#6ee7d8');e.x=e.tx;e.y=e.ty;ring(e.x,e.y,70,'#6ee7d8');e.spir=mad?2.6:2;e.spT=.25;e.spA=rnd(0,6);sfx('abil')}return}
+  if(e.spir>0){e.spir-=dt;e.spT-=dt;if(e.spT<=0){e.spT=.14;e.spA+=.27;const n=mad?4:3;for(let i=0;i<n;i++)shootE(e,e.spA+i*Math.PI*2/n,135)}if(e.spir<=0)e.shootT=mad?1.6:2.4;return}
   e.shootT-=dt;if(e.shootT>0)return;
+  if(e.bk===3){if(!e.in){e.shootT=.3;return}e.beamW=1;e.bn=mad?3:2;e.bs=(Math.random()<.5?-1:1)*(mad?.7:.6);e.ba=Math.atan2(dy,dx)-Math.sign(e.bs)*.9;sfx('fuse');return}
+  if(e.bk===4){const p=G.p;for(let i=0;i<12;i++){e.tx=rnd(50,W-50);e.ty=rnd(Math.min(150,H/4),H-60);if(Math.hypot(e.tx-p.x,e.ty-p.y)>150)break}e.tpW=.8;sfx('fuse');return}
   if(e.bk===1){if(!e.in){e.shootT=.3;return}e.wind=.85;e.ca=Math.atan2(dy,dx);e.shootT=mad?1.6:2.6;sfx('fuse');return}
   if(e.bk===2){e.shootT=mad?3:4;const n=mad?7:5,a=Math.atan2(dy,dx);for(let i=0;i<n;i++)shootE(e,a+(i-(n-1)/2)*.2,170);
     if(G.en.length<45)for(let i=0;i<3;i++)G.spawnQ.push(['shard',e.x,e.y]);return}
   e.shootT=mad?2.3:3.2;const n=mad?16:12;for(let i=0;i<n;i++)shootE(e,i*Math.PI*2/n+G.t,150);
 }
+
+// How much harder everything hits. Compounds after wave 20: dodging alone used to carry a gun or tech run on for ever.
+const waveDmg=()=>(1+.02*(G.wave-1))*(G.wave>20?Math.pow(1.07,G.wave-20):1);
+// ---------- the seal ----------
+// The ring in the middle of the arena. Standing on it charges it; full, it erupts. It takes a share of each enemy's
+// health rather than a fixed amount, so it matters as much on wave 30 as on wave 3 and never clears a wave by itself.
+const SEAL_R=78,SEAL_T=13,SEAL_REACH=270;
+function sealStep(dt){
+  const p=G.p,x=W/2,y=H/2;G.onSeal=Math.hypot(p.x-x,p.y-y)<SEAL_R;if(!G.onSeal)return;
+  if(!G.toSpawn&&G.en.length<4&&!G.en.some(e=>e.type==='boss'))return; // no farming it by leaving the last enemy alive
+  G.seal+=dt/SEAL_T*(1+.12*forged('seal'))*(rule().seal||1);if(G.seal<1)return;
+  G.seal=0;G.sealN++;save.st.erupt++;
+  for(const e of G.en){const dx=e.x-x,dy=e.y-y,d=Math.hypot(dx,dy)||1;if(e.dead||d>SEAL_REACH+e.r)continue;
+    if(e.type!=='boss'){e.x+=dx/d*45;e.y+=dy/d*45}hurt(e,e.max*(e.type==='boss'?.06:e.elite?.3:.5)/G.s.mult,'seal')}
+  G.eb=G.eb.filter(b=>Math.hypot(b.x-x,b.y-y)>SEAL_REACH);
+  heal(G.s.maxHp*.08);const pts=20*G.wave;G.score+=pts;floatTxt(x,y-30,'Seal +'+pts,THEMES[themeOf(G.wave)].glow);
+  const c=THEMES[themeOf(G.wave)].glow;ring(x,y,SEAL_REACH,c);ring(x,y,SEAL_REACH*.7,'#ffffff');burst(x,y,c,30);G.fx.push({k:'boom',x,y,r:170,c,t:.35,T:.35});
+  if(!SET.calm)G.shake=.25;sfx('big');buzz(40);
+}
+
+// ---------- arena hazards ----------
+// One at a time, always marked before it does anything, and it treats enemies the same way it treats you. A new one is only announced once.
+const HAZ={vent:{r:58,warn:1.25,life:0,c:'#ff6b2c'},ice:{r:72,warn:1.1,life:0,c:'#8be3ff'},spore:{r:62,warn:1.1,life:4.5,c:'#a3e635'},well:{r:95,warn:1,life:2.2,c:'#b56bff'}};
+function hazards(dt){
+  const k=THEMES[themeOf(G.wave)].haz,p=G.p;
+  if(k&&(G.hazT-=dt)<=0){const h=HAZ[k],near=Math.random()<.6;G.hazT=Math.max(3.2,7-G.wave*.07)*rnd(.8,1.25);introOnce('hz_'+k);
+    G.haz.push({k,x:clamp(near?p.x+rnd(-55,55):rnd(0,W),h.r,W-h.r),y:clamp(near?p.y+rnd(-55,55):rnd(0,H),h.r,H-h.r),r:h.r,warn:h.warn,life:h.life,tick:0})}
+  const foes=(h,fn)=>{for(const e of G.en)if(!e.dead&&Math.hypot(e.x-h.x,e.y-h.y)<h.r+e.r*.5)fn(e)},me=h=>Math.hypot(p.x-h.x,p.y-h.y)<h.r+p.r*.3;
+  const blast=(h,d,who)=>{foes(h,e=>hurt(e,34*hpScale(G.wave)/G.s.mult,'arena'));ring(h.x,h.y,h.r,HAZ[h.k].c);burst(h.x,h.y,HAZ[h.k].c,16);G.fx.push({k:'boom',x:h.x,y:h.y,r:h.r,c:HAZ[h.k].c,t:.25,T:.25});sfx('boom');if(me(h))damagePlayer(d*waveDmg(),who)};
+  for(const h of G.haz){
+    if(h.warn>0){h.warn-=dt;if(h.warn>0)continue;
+      if(h.k==='vent'){blast(h,14,'an ember vent');h.gone=true}
+      if(h.k==='ice'){foes(h,e=>{e.slow=3});if(me(h))G.chill=1.5;ring(h.x,h.y,h.r,HAZ.ice.c);burst(h.x,h.y,HAZ.ice.c,14);sfx('shield');h.gone=true}
+      if(G.state!=='play')return;continue}
+    h.life-=dt;h.tick-=dt;
+    if(h.k==='spore'&&h.tick<=0){h.tick=.6;foes(h,e=>hurt(e,9*hpScale(G.wave)/G.s.mult,'arena'));if(me(h))damagePlayer(5*waveDmg(),'a spore cloud')}
+    if(h.k==='well'){const pull=(o,v)=>{const dx=h.x-o.x,dy=h.y-o.y,d=Math.hypot(dx,dy)||1;if(d<h.r*1.5&&d>4){o.x+=dx/d*v*dt;o.y+=dy/d*v*dt}};pull(p,80);for(const e of G.en)if(!e.dead&&e.type!=='boss')pull(e,125);if(h.life<=0)blast(h,14,'a void well')}
+    if(h.life<=0)h.gone=true;if(G.state!=='play')return;
+  }
+  G.haz=G.haz.filter(h=>!h.gone);
+}
+function introOnce(k){if(!save.seenE[k]&&!G.introQ.includes(k))G.introQ.push(k)}
+
+// ---------- daily run ----------
+// The date picks the loadout, one rule, the waves and the cards, so everyone who plays that day faces the same run.
+// Forge perks are off in it for the same reason.
+const RULES=[
+  {name:'Glass',icon:'🥃',desc:'You deal double damage and take double damage',out:2,in:2},
+  {name:'Crowded',icon:'👥',desc:'Half as many enemies again',n:1.5},
+  {name:'Hot seal',icon:'🌋',desc:'The seal charges twice as fast, and enemies move 15% faster',seal:2,spd:1.15},
+  {name:'Gold rush',icon:'👑',desc:'Gold elites from the first wave',elite:.2},
+  {name:'Slim pickings',icon:'✌️',desc:'Two cards at a time, but five extra redeals',cards:2,re:5},
+  {name:'Wide open',icon:'🃏',desc:'Five cards at a time, and no redeals',cards:5,re:-2},
+  {name:'Long night',icon:'🌑',desc:'Every wave is dark. You only see what is close',night:true},
+];
+const dayStr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let today=()=>dayStr(new Date());
+function dailyOf(day){let h=2166136261;for(const c of 'holdfast'+day)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;const r=seeded(h),k=ORDER[Math.floor(r()*ORDER.length)],q=RULES.filter(u=>k!=='tech'||!u.cards); // the Tech Tree deals no cards
+  return {seed:h%1e9,k,rule:RULES.indexOf(q[Math.floor(r()*q.length)]),off:Math.floor(r()*BOSSES.length)}}
+const rule=()=>G&&G.day?RULES[G.rule]:{};
+function streak(){const d=new Date();if(!save.daily[dayStr(d)])d.setDate(d.getDate()-1);let n=0;while(save.daily[dayStr(d)]){n++;d.setDate(d.getDate()-1)}return n}
+
+// ---------- embers, forge and medals ----------
+// Every run earns embers for waves cleared. The Forge sells small lasting perks: enough to feel, not enough to win for you.
+const FORGE=[
+  {id:'heart',icon:'❤️',name:'Stout Heart',desc:'+8 max health at the start of a run',cost:12,step:8,max:5},
+  {id:'edge',icon:'⚔️',name:'Honed Edge',desc:'+4% damage from everything',cost:15,step:10,max:5},
+  {id:'dice',icon:'🎲',name:'Loaded Dice',desc:'One more redeal per run',cost:25,step:20,max:2},
+  {id:'seal',icon:'⭕',name:'Seal Bond',desc:'The seal charges 12% faster',cost:20,step:15,max:3},
+  {id:'luck',icon:'🍀',name:'Lucky Find',desc:'Enemies drop 25% more pickups',cost:20,step:15,max:2},
+  {id:'reach',icon:'🧲',name:'Long Arms',desc:'Pickups fly to you from twice as far',cost:15,max:1},
+  {id:'start',icon:'🚀',name:'Head Start',desc:'Begin with one upgrade already picked (Tech Tree: +12 scrap)',cost:60,max:1},
+  {id:'wide',icon:'🃏',name:'Open Hand',desc:'Choose from four cards instead of three',cost:120,max:1},
+];
+const forged=id=>G&&G.day?0:save.forge[id]||0;
+const forgeCost=f=>f.cost+(f.step||0)*(save.forge[f.id]||0);
+const embersFor=()=>{const c=G.wave-1;return c<1?0:Math.round(c*1.5+G.bossKills*4+G.untouched)};
+const bestEver=()=>Math.max(0,...Object.values(save.st.best),G?G.wave:0);
+const MEDALS=[
+  {id:'boss',icon:'👹',name:'Giant killer',desc:'Beat a boss',e:10,ok:()=>Object.keys(save.st.bosses).length>0},
+  {id:'w10',icon:'🔟',name:'Holding on',desc:'Reach wave 10',e:10,ok:()=>bestEver()>=10},
+  {id:'w20',icon:'🏰',name:'Unbroken',desc:'Reach wave 20',e:20,ok:()=>bestEver()>=20},
+  {id:'w30',icon:'⛰️',name:'Immovable',desc:'Reach wave 30',e:40,ok:()=>bestEver()>=30},
+  {id:'clean',icon:'🪶',name:'Not a scratch',desc:'Clear 5 waves untouched in one run',e:15,ok:()=>G&&G.untouched>=5},
+  {id:'combo',icon:'🔗',name:'On a roll',desc:'Reach a combo of 100',e:15,ok:()=>G&&G.best>=100},
+  {id:'seal',icon:'⭕',name:'Keeper of the seal',desc:'Make the seal erupt 8 times in one run',e:15,ok:()=>G&&G.sealN>=8},
+  {id:'fuse',icon:'⚗️',name:'Alchemist',desc:'Take a fusion',e:15,ok:()=>G&&Object.keys(G.picks).some(k=>k[0]==='F')},
+  {id:'quiet',icon:'🤐',name:'Bare minimum',desc:'Clear wave 10 without using your ability',e:20,ok:()=>G&&!G.abilUsed&&(G.wave>10||G.wave===10&&G.state==='between')},
+  {id:'all5',icon:'🎭',name:'Jack of all trades',desc:'Reach wave 10 with every loadout',e:30,ok:()=>ORDER.every(k=>(save.st.best[k]||0)>=10)},
+  {id:'kings',icon:'👑',name:'Crown collector',desc:'Beat all five bosses, over any number of runs',e:30,ok:()=>Object.keys(save.st.bosses).length>=BOSSES.length},
+  {id:'twist',icon:'🌪️',name:'Weatherproof',desc:'Clear every kind of wave twist, over any number of runs',e:25,ok:()=>Object.keys(TWISTS).every(k=>save.st.twists[k])},
+  {id:'kills',icon:'💯',name:'Exterminator',desc:'Kill 5,000 enemies in all',e:25,ok:()=>save.st.kills>=5000},
+  {id:'day',icon:'📅',name:'Today only',desc:'Finish a daily run',e:10,ok:()=>Object.keys(save.daily).length>0},
+  {id:'week',icon:'🗓️',name:'Regular',desc:'Finish a daily run seven days in a row',e:40,ok:()=>streak()>=7},
+];
+function checkMedals(){const got=MEDALS.filter(m=>!save.medals[m.id]&&m.ok());for(const m of got){save.medals[m.id]=1;save.embers+=m.e}
+  if(got.length)toast('🏅 '+got.map(m=>m.name).join(', ')+' · +'+got.reduce((a,m)=>a+m.e,0)+' embers');return got}
+let toastT=null;function toast(t){const b=$('toast');b.textContent=t;b.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>b.classList.remove('on'),3500)}
 
 // ---------- pickups ----------
 const DROPS={
@@ -415,7 +577,7 @@ const DROPS={
 function dropFrom(e){
   const twist=G.twist==='gold'?2:1;
   if(e.type==='boss'){addDrop(e.x-22,e.y,'heart');addDrop(e.x+22,e.y,Math.random()<.5?'rage':'charge');return}
-  if(e.type==='shard'||G.drops.length>=3||Math.random()>(e.elite?.2:e.type==='brute'?.07:.022)*twist)return;
+  if(e.type==='shard'||G.drops.length>=3||Math.random()>(e.elite?.2:e.type==='brute'?.07:.022)*twist*(1+.25*forged('luck')))return;
   let r=Math.random()*100;for(const k in DROPS)if((r-=DROPS[k].w)<=0){addDrop(e.x,e.y,k);return}
 }
 function addDrop(x,y,k){
@@ -483,17 +645,26 @@ function makeGame(k){
     wave:0,toSpawn:0,spawnT:0,score:0,combo:0,comboT:0,kills:0,hitThisWave:false,untouched:0,
     t:0,atkT:0,abilT:0,abilMax:LO[k].cd,abilActive:0,freeze:0,shieldUp:false,shieldT:0,pushT:4,mineT:1,droneA:0,shake:0,dash:null,
     picks:{},scrap:k==='tech'?15:0,revived:false,metT:5,paused:false,state:'play',bonusPts:0,spawnQ:[],introQ:[],introT:-9,waveT:0,
-    drops:[],rage:0,aim:-Math.PI/2,recoil:0,slowmo:0,next:null,twist:null,rerolls:2,bossKills:0,best:0,saved:false};
+    drops:[],rage:0,aim:-Math.PI/2,recoil:0,slowmo:0,next:null,twist:null,rerolls:2,bossKills:0,best:0,saved:false,
+    seal:0,sealN:0,onSeal:false,haz:[],hazT:4,chill:0,spin:0,dmgBy:{},killer:'',abilUsed:0,day:null,rule:0,rng:null,bossOff:0};
   G.p.hp=G.s.maxHp;
 }
 function enterRun(){hideScreens();$('hud').style.display='block';$('abil').style.display='block';$('abil').style.setProperty('--c',G.L.color)}
 function newGame(k){
-  makeGame(k);menuK=save.last=k;enterRun();
-  if(k==='tech')openTree();else startWave();
+  makeGame(k);menuK=save.last=k;
+  G.s.maxHp+=8*forged('heart');G.p.hp=G.s.maxHp;G.s.mult*=1+.04*forged('edge');G.rerolls+=forged('dice');if(forged('start'))G.scrap+=k==='tech'?12:0;
+  // The bosses come in their listed order until you have met the first three, then each run starts somewhere else in the list.
+  if(bestEver()>15)G.bossOff=Math.floor(Math.random()*BOSSES.length);
+  enterRun();
+  if(k==='tech')openTree();else if(forged('start'))openPick();else startWave();
+}
+function newDaily(){
+  const day=today(),d=dailyOf(day);makeGame(d.k);Object.assign(G,{day,rule:d.rule,bossOff:d.off});G.rerolls=Math.max(0,G.rerolls+(rule().re||0));
+  enterRun();if(d.k==='tech')openTree();else startWave();
 }
 function startWave(){
-  G.wave++;G.twist=G.next;G.next=null;const T=TWISTS[G.twist];
-  G.toSpawn=Math.round((6+G.wave*4)*(T?T.n:1));G.spawnT=.6;G.hitThisWave=false;G.state='play';G.waveT=G.t;
+  G.wave++;reseed(G.wave);G.twist=G.next;G.next=null;const T=TWISTS[G.twist];
+  G.toSpawn=Math.round((6+G.wave*4)*(T?T.n:1)*(rule().n||1));G.haz=[];G.hazT=4;G.chill=0;introOnce('seal');G.spawnT=.6;G.hitThisWave=false;G.state='play';G.waveT=G.t;
   hideScreens();fadeDecals();
   placeSentries();
   if(G.s.shield)G.shieldUp=true;
@@ -508,46 +679,51 @@ function placeSentries(){
   for(let i=0;i<n;i++){const a=(n===1?0:i*Math.PI*2/n)+Math.PI;
     G.sent.push({x:clamp(p.x+Math.cos(a)*R,m,W-m),y:clamp(p.y+Math.sin(a)*R,m,H-m),t:i*.15,a:0})}
 }
-// Linear until wave 10, then compounding, so the enemies keep up with stacked upgrades and a run ends.
-function hpScale(w){return (1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)}
+// Linear until wave 10, then compounding, and a little steeper after 25 so that it outruns Overdrive and a run ends.
+function hpScale(w){return (1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)*(w>25?Math.pow(1.05,w-25):1)}
 function spawnEnemy(type,at,bk){
-  const T=ET[type],side=Math.floor(Math.random()*4),m=30;let x,y;
-  if(INTRO[type]&&!save.seenE[type]&&!G.introQ.includes(type))G.introQ.push(type);
+  const T=ET[type],rr=at?Math.random:R,side=Math.floor(rr()*4),m=30;let x,y;
+  if(INTRO[type])introOnce(type);
   if(at){x=at.x+rnd(-8,8);y=at.y+rnd(-8,8)}
-  else if(side===0){x=rnd(0,W);y=-m}else if(side===1){x=W+m;y=rnd(0,H)}else if(side===2){x=rnd(0,W);y=H+m}else{x=-m;y=rnd(0,H)}
+  else{const q=rr();if(side===0){x=q*W;y=-m}else if(side===1){x=W+m;y=q*H}else if(side===2){x=q*W;y=H+m}else{x=-m;y=q*H}}
   let hp=T.hp*hpScale(G.wave);
-  const elite=type!=='boss'&&type!=='shard'&&Math.random()<clamp((G.wave-11)*.025,0,.3)+((TWISTS[G.twist]||{}).elite||0),em=elite?2.5:1;hp*=em;
-  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02))*((TWISTS[G.twist]||{}).spd||1),bk:bk||0,dmg:T.dmg*(elite?1.5:1)*(1+.02*(G.wave-1)),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
+  const elite=type!=='boss'&&type!=='shard'&&rr()<clamp((G.wave-11)*.025,0,.3)+((TWISTS[G.twist]||{}).elite||0)+(rule().elite||0),em=elite?2.5:1;hp*=em;
+  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02))*((TWISTS[G.twist]||{}).spd||1)*(rule().spd||1),bk:bk||0,face:Math.atan2(G.p.y-y,G.p.x-x),fade:0,fadeT:rnd(1.6,3),haste:0,dmg:T.dmg*(elite?1.5:1)*waveDmg(),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
 }
 function pickType(){
   const w=G.wave,pool=[['grunt',10]],tb=(TWISTS[G.twist]||{}).bias;
-  if(tb&&Math.random()<.6)return tb;
+  if(tb&&R()<.6)return tb;
   if(w>=2)pool.push(['runner',4+w]);
   if(w>=3)pool.push(['brute',2+w*.5]);
   if(w>=4)pool.push(['spitter',2+w*.4]);
   if(w>=6)pool.push(['splitter',1+w*.3]);
   if(w>=7)pool.push(['bomber',1+w*.25]);
   if(w>=9)pool.push(['healer',.8+w*.08]);
-  let r=Math.random()*pool.reduce((a,b)=>a+b[1],0);
-  for(const [t,wt] of pool){if((r-=wt)<=0)return t==='healer'&&G.en.filter(e=>e.type==='healer').length>=2?'grunt':t}
+  if(w>=11)pool.push(['bulwark',1+w*.12]);
+  if(w>=13)pool.push(['phantom',1+w*.12]);
+  if(w>=16)pool.push(['drummer',.6+w*.05]);
+  let r=R()*pool.reduce((a,b)=>a+b[1],0);
+  for(const [t,wt] of pool){if((r-=wt)<=0)return (t==='healer'||t==='drummer')&&G.en.filter(e=>e.type===t).length>=2?'grunt':t}
   return 'grunt';
 }
 // Only targets you can see: enemies spawn just off-screen and the gun reaches further than a phone is wide,
 // so without this it killed most of them before they ever appeared.
 function onScreen(e){return e.x>-e.r*.3&&e.x<W+e.r*.3&&e.y>-e.r*.3&&e.y<H+e.r*.3}
-function nearest(x,y,max,ex){let best=null,bd=max*max;for(const e of G.en){if(e.dead||(ex&&ex.has(e))||!onScreen(e))continue;const dx=e.x-x,dy=e.y-y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=e}}return best}
+function nearest(x,y,max,ex){let best=null,bd=max*max;for(const e of G.en){if(e.dead||e.fade>0||(ex&&ex.has(e))||!onScreen(e))continue;const dx=e.x-x,dy=e.y-y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=e}}return best}
 const comboMult=()=>1+Math.min(4,Math.floor(G.combo/10)*.5);
 function heal(n){G.p.hp=Math.min(G.s.maxHp,G.p.hp+n)}
-function hurt(e,d,src){
-  if(e.dead)return;
+// src: what did it, for the end-of-run breakdown. fx,fy: where the hit came from, which only a Bulwark's shield cares about.
+function hurt(e,d,src,fx,fy){
+  if(e.dead||e.fade>0)return;
+  if(e.type==='bulwark'&&fx!==undefined&&Math.abs(wrapA(Math.atan2(fy-e.y,fx-e.x)-e.face))<1.05){d*=.3;if(G.fx.length<300)G.fx.push({k:'ring',x:e.x+Math.cos(e.face)*e.r,y:e.y+Math.sin(e.face)*e.r,r:9,c:'#dce8f5',t:.15,T:.15})}
   // d is tiny for the per-frame burn of Fire Aura: no crits or white flash for that
-  const crit=d>=3&&Math.random()<.08,v=d*G.s.mult*(G.s.slayer&&(e.elite||e.type==='boss')?G.s.slayer:1)*(G.rage>0?2:1)*(crit?2:1);
-  e.hp-=v;if(d>=3)e.flash=.07;dmgTxt(e,v,crit);
+  const crit=d>=3&&Math.random()<.08,v=d*G.s.mult*(G.s.slayer&&(e.elite||e.type==='boss')?G.s.slayer:1)*(G.rage>0?2:1)*(rule().out||1)*(crit?2:1);
+  G.dmgBy[src]=(G.dmgBy[src]||0)+Math.min(v,e.hp);e.hp-=v;if(d>=3)e.flash=.07;dmgTxt(e,v,crit);
   if(src==='sword'&&G.s.lifesteal)heal(G.s.lifesteal);
   if(e.hp<=0)kill(e,src);
 }
 function kill(e,src){
-  e.dead=true;G.kills++;G.combo++;G.comboT=2.5;G.best=Math.max(G.best,G.combo);
+  e.dead=true;G.kills++;save.st.kills++;if(e.type==='boss')save.st.bosses[e.bk]=1;G.combo++;G.comboT=2.5;G.best=Math.max(G.best,G.combo);
   const pts=Math.round(e.pts*comboMult()*(src==='ability'?2:1));
   G.score+=pts;if(G.k==='tech'&&Math.random()<G.s.scrapChance)G.scrap+=e.scrap;
   const col=e.type==='boss'?BOSSES[e.bk].color:e.color;burst(e.x,e.y,col,e.type==='boss'?50:9);splat(e.x,e.y,col,e.r*1.5);dropFrom(e);
@@ -556,9 +732,10 @@ function kill(e,src){
   // queued, not spawned here: kill() runs inside loops over G.en, and a shard born mid-explosion would take the blast
   if(e.type==='splitter')for(let i=0;i<(e.elite?3:2);i++)G.spawnQ.push(['shard',e.x,e.y]);
   if(e.type==='bomber'){ring(e.x,e.y,BOMB_R,'#ffbe0b');explode(e.x,e.y,BOMB_R,30*hpScale(G.wave),src)}
+  if(G.s.cold&&e.slow>0&&e.type!=='boss'){e.slow=0;ring(e.x,e.y,75,'#a0e9ff');for(const o of G.en)if(!o.dead&&Math.hypot(o.x-e.x,o.y-e.y)<75+o.r){o.slow=1.5;hurt(o,G.s.dmg*.8,'cold')}}
   if(G.k==='necro'){
-    if(src==='minion'&&G.s.siphon)heal(G.s.siphon);
-    if(e.type!=='boss'&&G.min.filter(m=>!m.temp).length<G.s.maxMin&&Math.random()<G.s.raise)raise(e.x,e.y,false);
+    if((src==='minion'||src==='ability')&&G.s.siphon)heal(G.s.siphon);
+    if(e.type!=='boss'&&G.min.filter(m=>!m.temp).length<G.s.maxMin&&(Math.random()<G.s.raise||G.s.reap&&src==='necro'))raise(e.x,e.y,false);
   }
 }
 // A minion rises where an enemy fell. Its health grows with the wave so late enemies don't one-shot it.
@@ -571,19 +748,19 @@ function raise(x,y,temp){
 function detonate(e){
   e.dead=true;ring(e.x,e.y,BOMB_R,'#ffbe0b');burst(e.x,e.y,'#ffbe0b',18);sfx('boom');G.shake=Math.max(G.shake,.25);
   for(const m of G.min)if(Math.hypot(m.x-e.x,m.y-e.y)<BOMB_R+m.r)m.hp-=e.dmg;
-  const p=G.p;if(Math.hypot(p.x-e.x,p.y-e.y)<BOMB_R+p.r)damagePlayer(e.dmg);
+  const p=G.p;if(Math.hypot(p.x-e.x,p.y-e.y)<BOMB_R+p.r)damagePlayer(e.dmg,foeName(e));
 }
-function damagePlayer(d){
-  const p=G.p;if(p.inv>0||G.dash)return false;
+function damagePlayer(d,who){
+  const p=G.p;if(p.inv>0||G.dash||G.state!=='play')return false;
   if(G.shieldUp){G.shieldUp=false;G.shieldT=G.s.shieldCd;p.inv=.4;sfx('shield');buzz(15);ring(p.x,p.y,40,'#95e06c');
-    if(G.s.shock)explode(p.x,p.y,140,40,'tech');return true}
-  p.hp-=d;p.inv=.55;G.hitThisWave=true;sfx('hurt');buzz(30);G.shake=.2;G.combo=0;G.comboT=0;
+    if(G.s.shock)explode(p.x,p.y,140,40,'shock');if(G.s.aegis)for(let i=0;i<6;i++){const a=i*Math.PI/3;G.mines.push({x:clamp(p.x+Math.cos(a)*62,12,W-12),y:clamp(p.y+Math.sin(a)*62,12,H-12),arm:.2})}return true}
+  p.hp-=d*(rule().in||1);if(who)G.killer=who;p.inv=.55;G.hitThisWave=true;sfx('hurt');buzz(30);G.shake=.2;G.combo=0;G.comboT=0;
   if(p.hp<=0&&G.s.revive&&!G.revived){G.revived=true;p.hp=G.s.maxHp*.5;p.inv=1.5;G.eb=[];ring(p.x,p.y,120,'#ffd166');banner('Second Wind','')}
   if(p.hp<=0){p.hp=0;gameOver()}
   return true;
 }
-function shoot(x,y,a,o){if(o.src!=='sword')sfx('shot');const sp=o.spd||600;G.bul.push(Object.assign({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:4,life:1.3,pierce:0,bounce:0,splash:0,color:'#fff',src:'gun'},o,{hit:new Set()}))}
-function shootE(e,a,sp){sfx('spit');G.eb.push({x:e.x,y:e.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:5,dmg:e.type==='boss'?11:8,life:4})}
+function shoot(x,y,a,o){if(o.src!=='sword')sfx('shot');const sp=o.spd||600;G.bul.push(Object.assign({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:4,life:1.3,pierce:0,bounce:0,splash:0,color:'#fff',src:'gun'},o,{hit:new Set(o.skip||[])}))}
+function shootE(e,a,sp){sfx('spit');G.eb.push({x:e.x,y:e.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:5,dmg:(e.type==='boss'?11:8)*waveDmg(),life:4,who:foeName(e)})}
 function explode(x,y,r,dmg,src){sfx('boom');for(const e of G.en){if(e.dead)continue;if(Math.hypot(e.x-x,e.y-y)<r+e.r)hurt(e,dmg,src)}ring(x,y,r,'#ffb703');G.fx.push({k:'boom',x,y,r,c:'#ff9f1c',t:.22,T:.22});if(r>=60)splat(x,y,'#3a2a20',r*.5)}
 function ring(x,y,r,c){G.fx.push({k:'ring',x,y,r,c,t:.3,T:.3})}
 function burst(x,y,c,n){if(SET.calm)n=Math.ceil(n/3);if(G.fx.length>350)n=Math.min(n,2);for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(40,220);G.fx.push({k:'pt',x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,c,t:rnd(.3,.7),T:.7})}}
@@ -594,7 +771,7 @@ function aimAt(t){G.aim=Math.atan2(t.y-G.p.y,t.x-G.p.x);G.aimT=.6;G.recoil=1}
 const ATTACK={
   necro(dt,fast){
     const p=G.p,s=G.s;G.atkT-=dt;
-    if(G.atkT<=0){const t=nearest(p.x,p.y,360);if(t){G.atkT=s.rate;aimAt(t);shoot(p.x,p.y,G.aim,{dmg:s.dmg,spd:520,r:5,color:'#d0d6ff',src:'necro'})}}
+    if(G.atkT<=0){const t=nearest(p.x,p.y,360);if(t){G.atkT=s.rate;aimAt(t);shoot(p.x,p.y,G.aim,{dmg:s.dmg,spd:520,r:5,pierce:s.reap?2:0,color:s.reap?'#9ef0c8':'#d0d6ff',src:'necro'})}}
     const k=fast?2:1,sp=170*s.mSpd*(fast?1.5:1);
     for(let i=0;i<G.min.length;i++){const m=G.min[i];
       if(m.temp){m.life-=dt;if(m.life<=0)m.hp=0}
@@ -603,20 +780,20 @@ const ATTACK={
       if(t){tx=t.x;ty=t.y}else{const a=G.t*.8+i*Math.PI*2/G.min.length;tx=p.x+Math.cos(a)*50;ty=p.y+Math.sin(a)*50}
       const dx=tx-m.x,dy=ty-m.y,d=Math.hypot(dx,dy)||1,reach=t?t.r+m.r+3:4;
       if(d>reach){const st=Math.min(d-reach,sp*dt);m.x+=dx/d*st;m.y+=dy/d*st}
-      if(t&&d<=reach+2&&m.atkT<=0){m.atkT=s.mRate;hurt(t,s.mDmg,fast?'ability':'minion');burst(t.x,t.y,'#b8c0ff',2)}
+      if(t&&d<=reach+2&&m.atkT<=0){m.atkT=s.mRate;hurt(t,s.mDmg,fast?'ability':'minion',m.x,m.y);burst(t.x,t.y,'#b8c0ff',2)}
       // enemies wear minions down by touch
       if(m.hitT<=0)for(const e of G.en){if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+m.r){m.hp-=e.dmg*.4;m.hitT=.5;break}}
       for(let j=i+1;j<G.min.length;j++){const o=G.min[j],ox=o.x-m.x,oy=o.y-m.y,rr=o.r+m.r,od=Math.hypot(ox,oy)||.01;if(od<rr){const f=(rr-od)/2;m.x-=ox/od*f;m.y-=oy/od*f;o.x+=ox/od*f;o.y+=oy/od*f}}
       m.x=clamp(m.x,m.r,W-m.r);m.y=clamp(m.y,m.r,H-m.r);
     }
-    for(const m of G.min)if(m.hp<=0){m.gone=true;burst(m.x,m.y,'#b8c0ff',8);if(s.corpse&&!m.temp)explode(m.x,m.y,65,s.mDmg*3,'minion')}
+    for(const m of G.min)if(m.hp<=0){if(s.undying&&!m.temp&&!m.up){m.up=true;m.hp=m.max*.6;m.hitT=1;ring(m.x,m.y,24,'#9ef0c8');continue}m.gone=true;burst(m.x,m.y,'#b8c0ff',8);if(s.corpse&&!m.temp)explode(m.x,m.y,65,s.mDmg*3,'minion')}
     G.min=G.min.filter(m=>!m.gone);
   },
   gun(dt,fast){
-    const p=G.p,s=G.s;G.atkT-=dt*(fast?3:1);
+    const p=G.p,s=G.s;G.atkT-=dt*(fast?3:1);if(s.spin)G.spin=Math.max(0,G.spin-dt*.5);
     if(G.atkT>0)return;const t=nearest(p.x,p.y,480);if(!t)return;
-    G.atkT=s.rate;aimAt(t);const a=G.aim;
-    for(let i=0;i<s.shots;i++){const aa=a+(i-(s.shots-1)/2)*.13,o={dmg:s.dmg,pierce:s.pierce,bounce:s.bounce,spd:s.bspd,home:!!s.homing,splash:s.splash||0,color:fast?'#ffd166':'#fff3b0',src:fast?'ability':'gun'};
+    G.atkT=s.rate;if(s.spin){G.atkT/=1+G.spin;G.spin=Math.min(1,G.spin+G.atkT*.75)}aimAt(t);const a=G.aim;
+    for(let i=0;i<s.shots;i++){const aa=a+(i-(s.shots-1)/2)*.13,o={dmg:s.dmg,pierce:s.pierce,bounce:s.bounce,spd:s.bspd,home:!!s.homing,splash:s.splash||0,split:!!s.splinter,color:fast?'#ffd166':'#fff3b0',src:fast?'ability':'gun'};
       shoot(p.x,p.y,aa,o);if(s.back)shoot(p.x,p.y,aa+Math.PI,o)}
   },
   sword(dt){
@@ -624,12 +801,12 @@ const ATTACK={
     if(G.atkT>0)return;let t=nearest(p.x,p.y,s.reach+30);
     if(!t&&s.parry)t=G.eb.find(b=>Math.hypot(b.x-p.x,b.y-p.y)<s.reach); // swing at an incoming shot
     if(!t)return;
-    G.atkT=s.swing;aimAt(t);const a=G.aim;
+    G.atkT=s.swing;aimAt(t);const a=G.aim,dm=s.dmg*(s.fury&&p.hp<s.maxHp/2?2:1);
     if(s.parry)for(const b of G.eb){const dx=b.x-p.x,dy=b.y-p.y;if(Math.hypot(dx,dy)<s.reach+8&&Math.abs(wrapA(Math.atan2(dy,dx)-a))<=s.arc/2+.15){b.life=0;burst(b.x,b.y,'#7bdff2',3)}}
     for(const e of G.en){if(e.dead)continue;const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy);
-      if(d<s.reach+e.r&&Math.abs(wrapA(Math.atan2(dy,dx)-a))<=s.arc/2+.15){hurt(e,s.dmg,'sword');if(!e.dead&&e.type!=='boss'){e.x+=dx/(d||1)*22;e.y+=dy/(d||1)*22}}}
+      if(d<s.reach+e.r&&Math.abs(wrapA(Math.atan2(dy,dx)-a))<=s.arc/2+.15){hurt(e,dm,'sword',p.x,p.y);if(!e.dead&&e.type!=='boss'){e.x+=dx/(d||1)*22;e.y+=dy/(d||1)*22}}}
     G.fx.push({k:'arc',x:p.x,y:p.y,a,arc:s.arc,r:s.reach,t:.18,T:.18});sfx('swing');
-    if(s.waves)shoot(p.x,p.y,a,{dmg:s.dmg*.6,pierce:99,spd:430,r:14,life:.7,color:'#7bdff2',src:'sword',wave:true});
+    if(s.waves)for(let i=0,n=s.waveN||1;i<n;i++)shoot(p.x,p.y,a+(i-(n-1)/2)*.55,{dmg:dm*.6,pierce:99,spd:430,r:14,life:.7,color:'#7bdff2',src:'sword',wave:true});
   },
   tech(dt,fast){
     const p=G.p,s=G.s,k=fast?2:1;
@@ -639,22 +816,22 @@ const ATTACK={
     G.droneA+=dt*2.2*k;
     for(let i=0;i<s.drones;i++){const a=G.droneA+i*Math.PI*2/s.drones,dx=p.x+Math.cos(a)*42,dy=p.y+Math.sin(a)*42;
       G.droneT[i]=(G.droneT[i]||0)-dt*k;
-      if(G.droneT[i]<=0){const t=nearest(dx,dy,320);if(t){G.droneT[i]=.55;shoot(dx,dy,Math.atan2(t.y-dy,t.x-dx),{dmg:s.droneDmg,spd:700,r:3,pierce:s.laser?2:0,color:s.laser?'#80ffdb':'#b7e4c7',src:'tech'})}}}
+      if(G.droneT[i]<=0){const t=nearest(dx,dy,320);if(t){G.droneT[i]=.55;shoot(dx,dy,Math.atan2(t.y-dy,t.x-dx),{dmg:s.droneDmg,spd:700,r:3,pierce:s.laser?2:0,splash:s.droneSplash||0,color:s.droneSplash?'#ffb703':s.laser?'#80ffdb':'#b7e4c7',src:'drone'})}}}
     for(const st of G.sent){st.t-=dt*k;if(st.t>0)continue;const t=nearest(st.x,st.y,380);if(!t)continue;
       st.t=s.rockets?1:.6;st.a=Math.atan2(t.y-st.y,t.x-st.x);
-      shoot(st.x,st.y,st.a,{dmg:(s.rockets?22:12)*s.sentDmg,spd:s.rockets?420:650,r:s.rockets?6:4,splash:s.rockets?70:0,color:s.rockets?'#ffb703':'#d8f3dc',src:'tech'})}
+      shoot(st.x,st.y,st.a,{dmg:(s.rockets?22:12)*s.sentDmg,spd:s.rockets?420:650,r:s.rockets?6:4,splash:s.rockets?70:0,color:s.rockets?'#ffb703':'#d8f3dc',src:'sentry'})}
     if(s.shield&&!G.shieldUp){G.shieldT-=dt*k;if(G.shieldT<=0)G.shieldUp=true}
     if(s.mines&&p.moving){G.mineT-=dt*k*s.mines;if(G.mineT<=0){G.mineT=1.6;if(G.mines.length<10)G.mines.push({x:p.x,y:p.y,arm:.6})}}
   },
   powers(dt){
     const p=G.p,s=G.s;G.atkT-=dt;
     if(G.atkT<=0){const first=nearest(p.x,p.y,330);if(first){G.atkT=s.zap;aimAt(first);const hit=new Set(),pts=[[p.x,p.y]];let cur=first;
-      for(let j=0;j<=s.jumps&&cur;j++){hit.add(cur);pts.push([cur.x,cur.y]);hurt(cur,s.dmg,'power');if(s.frost)cur.slow=1.5;cur=nearest(cur.x,cur.y,170,hit)}
+      for(let j=0;j<=s.jumps&&cur;j++){hit.add(cur);const from=pts[pts.length-1];pts.push([cur.x,cur.y]);if(s.frost)cur.slow=1.5;hurt(cur,s.dmg,'power',from[0],from[1]);cur=nearest(cur.x,cur.y,170,hit)}
       G.fx.push({k:'bolt',pts,t:.15,T:.15,c:s.frost?'#a0e9ff':'#e0aaff'});sfx('zap')}}
-    if(s.meteor){G.metT-=dt;if(G.metT<=0){const t=nearest(p.x,p.y,500);if(t){G.metT=5;explode(t.x,t.y,90,s.dmg*4,'power');burst(t.x,t.y,'#ff9f1c',24);G.shake=.15}}}
-    if(s.aura){for(const e of G.en){if(!e.dead&&Math.hypot(e.x-p.x,e.y-p.y)<72+e.r)hurt(e,s.aura*dt,'power')}}
+    if(s.meteor){G.metT-=dt;if(G.metT<=0){const t=nearest(p.x,p.y,500);if(t){G.metT=5;explode(t.x,t.y,90,s.dmg*4,'meteor');burst(t.x,t.y,'#ff9f1c',24);G.shake=.15}}}
+    if(s.aura){for(const e of G.en){if(!e.dead&&Math.hypot(e.x-p.x,e.y-p.y)<(s.auraR||72)+e.r)hurt(e,s.aura*dt,'aura')}}
     if(s.push){G.pushT-=dt;if(G.pushT<=0){G.pushT=4;ring(p.x,p.y,170,'#c77dff');
-      for(const e of G.en){const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy)||1;if(d<170&&e.type!=='boss'){e.x+=dx/d*110;e.y+=dy/d*110;hurt(e,s.dmg*.5,'power')}}}}
+      for(const e of G.en){const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy)||1;if(d<170&&e.type!=='boss'){e.x+=dx/d*110;e.y+=dy/d*110;hurt(e,s.dmg*.5,'push')}}}}
   },
 };
 
@@ -668,7 +845,7 @@ function useAbility(){
   if(G.k==='powers'){G.freeze=3.5;G.abilMax=LO.powers.cd;ring(p.x,p.y,Math.max(W,H),'#a0e9ff')}
   if(G.k==='necro'){G.abilActive=5;G.abilMax=LO.necro.cd;ring(p.x,p.y,90,'#b8c0ff');for(const m of G.min)m.hp=m.max;
     for(let i=0;i<3;i++){const a=i*2.09+rnd(0,1);raise(clamp(p.x+Math.cos(a)*40,20,W-20),clamp(p.y+Math.sin(a)*40,20,H-20),true)}}
-  G.abilT=G.abilMax;sfx('abil');buzz(20);
+  G.abilT=G.abilMax;G.abilUsed++;sfx('abil');buzz(20);
 }
 
 function update(dt){
@@ -684,25 +861,26 @@ function update(dt){
   if(G.dash){G.dash.t-=dt;p.x+=G.dash.vx*dt;p.y+=G.dash.vy*dt;
     for(const e of G.en){if(!e.dead&&!G.dash.hit.has(e)&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+p.r+16){G.dash.hit.add(e);hurt(e,s.dmg*1.5,'ability')}}
     G.aim=Math.atan2(G.dash.vy,G.dash.vx);if(G.dash.t<=0)G.dash=null}
-  else{const v=inputVec();p.x+=v.x*s.speed*dt;p.y+=v.y*s.speed*dt;if(v.x||v.y){const m=Math.hypot(v.x,v.y);p.fx=v.x/m;p.fy=v.y/m;p.moving=true}else p.moving=false}
+  else{const v=inputVec();const sp=s.speed*(G.chill>0?.55:1);p.x+=v.x*sp*dt;p.y+=v.y*sp*dt;if(v.x||v.y){const m=Math.hypot(v.x,v.y);p.fx=v.x/m;p.fy=v.y/m;p.moving=true}else p.moving=false}
   p.x=clamp(p.x,p.r,W-p.r);p.y=clamp(p.y,p.r,H-p.r);
-  if(G.recoil>0)G.recoil=Math.max(0,G.recoil-dt*7);if(G.rage>0)G.rage-=dt;
+  if(G.recoil>0)G.recoil=Math.max(0,G.recoil-dt*7);if(G.rage>0)G.rage-=dt;if(G.chill>0)G.chill-=dt;
   if(G.aimT>0)G.aimT-=dt;else if(p.moving)G.aim+=wrapA(Math.atan2(p.fy,p.fx)-G.aim)*Math.min(1,dt*10);
   if(s.regen)heal(s.regen*dt);
-  for(const o of G.drops){o.life-=dt;const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy)||1;if(d<95){o.x+=dx/d*260*dt;o.y+=dy/d*260*dt}if(o.life>0&&d<p.r+16)takeDrop(o)}
+  for(const o of G.drops){o.life-=dt;const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy)||1;if(d<95*(1+forged('reach'))){o.x+=dx/d*260*dt;o.y+=dy/d*260*dt}if(o.life>0&&d<p.r+16)takeDrop(o)}
   G.drops=G.drops.filter(o=>o.life>0);
   // spawning
   if(G.toSpawn>0){G.spawnT-=dt;if(G.spawnT<=0){spawnEnemy(pickType());G.toSpawn--;G.spawnT=Math.max(.22,1.1-G.wave*.06)*rnd(.6,1.4)*((TWISTS[G.twist]||{}).gap||1)}}
-  ATTACK[G.k](dt,fast);
+  ATTACK[G.k](dt,fast);sealStep(dt);
   if(G.state!=='play')return;
   // enemies
   const frozen=G.freeze>0;
+  if(!frozen){hazards(dt);if(G.state!=='play')return}
   for(const e of G.en){
     if(e.dead)continue;
     if(e.flash>0)e.flash-=dt;if(e.slow>0)e.slow-=dt;
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
     if(!frozen){
-      let sp=e.fuse>0?0:e.spd*(e.slow>0?.45:1);let ux=dx/d,uy=dy/d;
+      let sp=e.fuse>0?0:e.spd*(e.slow>0?.45:1)*(e.haste>0?1.35:1);if(e.haste>0)e.haste-=dt;let ux=dx/d,uy=dy/d;
       // Necromancer: a minion closer than you draws the attack, so the army shields you. Bosses ignore them.
       if(G.min.length&&e.type!=='boss'){let bm=null,bd=d;for(const m of G.min){const md=Math.hypot(m.x-e.x,m.y-e.y);if(md<bd){bd=md;bm=m}}
         if(bm){ux=(bm.x-e.x)/(bd||1);uy=(bm.y-e.y)/(bd||1)}}
@@ -717,14 +895,23 @@ function update(dt){
           for(const o of G.en){if(o.dead||o===e||o.hp>=o.max||Math.hypot(o.x-e.x,o.y-e.y)>=140+o.r)continue;o.hp=Math.min(o.max,o.hp+o.max*(o.type==='boss'?.04:.25));n++;burst(o.x,o.y,'#f15bb5',3)}
           G.fx.push({k:'ring',x:e.x,y:e.y,r:140,c:'#f15bb5',t:.45,T:.45});if(n)sfx('heal')}
       }
+      // Bulwark: its shield turns slowly, so stepping round it opens its back
+      if(e.type==='bulwark')e.face+=clamp(wrapA(Math.atan2(dy,dx)-e.face),-1.1*dt,1.1*dt);
+      // Phantom: solid, then faded and untouchable (and harmless), over and over
+      if(e.type==='phantom'&&e.in){if(e.fade>0){e.fade-=dt;sp*=1.5;if(e.fade<=0)e.fadeT=rnd(2.2,3)}else if((e.fadeT-=dt)<=0)e.fade=1.3}
+      if(e.type==='drummer'){
+        if(e.in&&d<230){ux=-ux*.6;uy=-uy*.6}else if(e.in&&d<290){const t=ux;ux=-uy*.5;uy=t*.5}
+        e.shootT-=dt;if(e.shootT<=0){e.shootT=.9;for(const o of G.en)if(o!==e&&!o.dead&&o.type!=='boss'&&Math.hypot(o.x-e.x,o.y-e.y)<150+o.r)o.haste=1;
+          G.fx.push({k:'ring',x:e.x,y:e.y,r:150,c:'#e0a030',t:.4,T:.4})}
+      }
       if(e.type==='bomber'){
         if(e.fuse>0){e.fuse-=dt;if(e.fuse<=0){detonate(e);if(G.state!=='play')return;continue}}
         else if(d<70){e.fuse=.75;sfx('fuse')}
       }
-      if(e.type==='boss'){if(e.wind>0||e.charge>0)sp=0;bossAct(e,dt,dx,dy,d)}
+      if(e.type==='boss'){if(e.wind>0||e.charge>0||e.beamW>0||e.beam>0||e.tpW>0||e.spir>0)sp=0;bossAct(e,dt,dx,dy,d)}
       e.x+=ux*sp*dt;e.y+=uy*sp*dt;
     }
-    if(e.type!=='bomber'&&d<e.r+p.r&&damagePlayer(e.dmg)&&e.type!=='boss'){e.x-=dx/d*24;e.y-=dy/d*24}
+    if(e.type!=='bomber'&&!frozen&&!(e.fade>0)&&d<e.r+p.r&&damagePlayer(e.dmg,foeName(e))&&e.type!=='boss'){e.x-=dx/d*24;e.y-=dy/d*24}
     if(!e.in&&e.x>e.r&&e.x<W-e.r&&e.y>e.r&&e.y<H-e.r)e.in=true;
     if(e.in){e.x=clamp(e.x,e.r,W-e.r);e.y=clamp(e.y,e.r,H-e.r)}
     if(G.state!=='play')return;
@@ -732,39 +919,41 @@ function update(dt){
   for(let i=0;i<G.en.length;i++){const a=G.en[i];for(let j=i+1;j<G.en.length;j++){const b=G.en[j],dx=b.x-a.x,dy=b.y-a.y,rr=a.r+b.r;
     if(Math.abs(dx)<rr&&Math.abs(dy)<rr){const d=Math.hypot(dx,dy)||.01;if(d<rr){const o=(rr-d)/2,ux=dx/d,uy=dy/d;a.x-=ux*o;a.y-=uy*o;b.x+=ux*o;b.y+=uy*o}}}}
   // player bullets
+  const born=[]; // splinters join after the loop
   for(const b of G.bul){
     if(b.home){const t=nearest(b.x,b.y,260,b.hit);if(t){const sp=Math.hypot(b.vx,b.vy),cur=Math.atan2(b.vy,b.vx),turn=clamp(wrapA(Math.atan2(t.y-b.y,t.x-b.x)-cur),-7*dt,7*dt);b.vx=Math.cos(cur+turn)*sp;b.vy=Math.sin(cur+turn)*sp}}
     b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
     if(b.x<-40||b.x>W+40||b.y<-40||b.y>H+40)b.life=0;
     if(b.life<=0)continue;
     for(const e of G.en){
-      if(e.dead||b.hit.has(e))continue;const rr=e.r+b.r,dx=e.x-b.x,dy=e.y-b.y;
+      if(e.dead||e.fade>0||b.hit.has(e))continue;const rr=e.r+b.r,dx=e.x-b.x,dy=e.y-b.y;
       if(dx*dx+dy*dy>=rr*rr)continue;
-      b.hit.add(e);hurt(e,b.dmg,b.src);if(b.splash)explode(b.x,b.y,b.splash,b.dmg*.7,b.src);
+      b.hit.add(e);hurt(e,b.dmg,b.src,b.x-b.vx*.05,b.y-b.vy*.05);
+      if(b.split){b.split=false;const a=Math.atan2(b.vy,b.vx);for(const k of[-1,1])born.push([b.x,b.y,a+k*.6,{dmg:b.dmg*.5,spd:560,r:3,life:.5,color:b.color,src:b.src,skip:[e]}])}if(b.splash)explode(b.x,b.y,b.splash,b.dmg*.7,b.src);
       if(b.bounce>0){b.bounce--;const t=nearest(b.x,b.y,260,b.hit);
         if(t){const a=Math.atan2(t.y-b.y,t.x-b.x),sp=Math.hypot(b.vx,b.vy);b.vx=Math.cos(a)*sp;b.vy=Math.sin(a)*sp;b.life=Math.max(b.life,.6)}else b.life=0}
       else if(b.pierce>0)b.pierce--;else b.life=0;
       break;
     }
   }
-  G.bul=G.bul.filter(b=>b.life>0);
+  G.bul=G.bul.filter(b=>b.life>0);if(G.bul.length<260)for(const q of born)shoot(...q);
   // enemy bullets
   for(const b of G.eb){
     if(!frozen){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt}
     if(b.x<-40||b.x>W+40||b.y<-40||b.y>H+40)b.life=0;
-    if(b.life>0&&Math.hypot(b.x-p.x,b.y-p.y)<b.r+p.r&&damagePlayer(b.dmg))b.life=0;
+    if(b.life>0&&!frozen&&Math.hypot(b.x-p.x,b.y-p.y)<b.r+p.r&&damagePlayer(b.dmg,b.who))b.life=0;
     if(G.state!=='play')return;
   }
   G.eb=G.eb.filter(b=>b.life>0);
   // mines
   for(const m of G.mines){
     if(m.arm>0){m.arm-=dt;continue}
-    for(const e of G.en){if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+12){m.gone=true;const dm=60*G.s.mineDmg;explode(m.x,m.y,70,dm,'tech');
-      if(G.s.cluster)for(let i=0;i<3;i++){const a=i*2.09+rnd(0,1);explode(m.x+Math.cos(a)*45,m.y+Math.sin(a)*45,45,dm*.5,'tech')}break}}
+    for(const e of G.en){if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+12){m.gone=true;const dm=60*G.s.mineDmg;explode(m.x,m.y,70,dm,'mine');
+      if(G.s.cluster)for(let i=0;i<3;i++){const a=i*2.09+rnd(0,1);explode(m.x+Math.cos(a)*45,m.y+Math.sin(a)*45,45,dm*.5,'mine')}break}}
   }
   G.mines=G.mines.filter(m=>!m.gone);
   // effects
-  for(const f of G.fx){f.t-=dt;if(f.k==='pt'){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=.92;f.vy*=.92}}
+  for(const f of G.fx){f.t-=dt;if(f.k==='pt'){f.x+=f.vx*dt;f.y+=f.vy*dt;const q=Math.pow(.92,dt*60);f.vx*=q;f.vy*=q}} // by time, not by frame: a 120 Hz phone was stopping them twice as fast
   G.fx=G.fx.filter(f=>f.t>0);
   for(const t of G.txt){t.t-=dt;t.y-=30*dt}
   G.txt=G.txt.filter(t=>t.t>0);
@@ -779,18 +968,19 @@ function waveClear(){
   const base=100*G.wave;let sub='+'+base+' wave bonus';G.score+=base;
   if(!G.hitThisWave){const u=250*G.wave;G.score+=u;G.untouched++;sub+=' · untouched +'+u}
   if(G.k==='tech'){const sc=3+Math.floor(G.wave/2)+G.s.waveScrap;G.scrap+=sc;sub+=' · +'+sc+' scrap'}
-  if(G.twist){const b=150*G.wave;G.score+=b;sub+=' · '+TWISTS[G.twist].name+' +'+b}
-  G.next=rollTwist(G.wave+1);G.twist=null;
+  if(G.twist){const b=150*G.wave;G.score+=b;sub+=' · '+TWISTS[G.twist].name+' +'+b;save.st.twists[G.twist]=1}
+  reseed(G.wave+5000);G.next=rollTwist(G.wave+1);G.twist=null;G.haz=[];
+  for(const o of G.drops)takeDrop(o);G.drops=[]; // whatever is still on the floor is yours, a boss's drops above all
   heal(G.s.maxHp*.25);G.bul=[];G.eb=[];sfx('clear');
   G.min=G.min.filter(m=>!m.temp);for(const m of G.min)m.hp=m.max; // the standing army rests between waves
-  banner('Wave '+G.wave+' cleared',sub);
+  banner('Wave '+G.wave+' cleared',sub);checkMedals();
   const me=G;setTimeout(()=>{if(G!==me||G.state!=='between')return;afterWave()},1500);
 }
 
 // ---------- between-wave screens ----------
 const ICON={twin:'🔫',pierce:'🏹',hot:'🔥',trigger:'⏱️',bounce:'🪃',back:'↩️',legs:'👢',plate:'🛡️',long:'📏',wide:'🌙',quick:'💨',leech:'🧛',wave:'🌊',heavy:'🔨',blink:'👣',
   chain:'🔗',storm:'🌩️',volt:'⚡',aura:'🔥',frost:'❄️',push:'🖐️',heal:'💚',titan:'🗿',horde:'👻',grave:'🪦',restless:'⚰️',bone:'🦴',haste:'💨',corpse:'💥',siphon:'🩸',soul:'🔮',od:'♾️',
-  Lwind:'🪽',Lslay:'⚔️',Lseek:'🎯',Lboom:'💥',Lparry:'🤺',Lwhirl:'🌀',Lorbit:'🛰️',Lforge:'🏭',Lmeteor:'☄️',Lover:'🌩️',Llegion:'💀',Lwraith:'👑'};
+  Lwind:'🪽',Lslay:'⚔️',Lseek:'🎯',Lboom:'💥',Lparry:'🤺',Lwhirl:'🌀',Lorbit:'🛰️',Lforge:'🏭',Lmeteor:'☄️',Lover:'🌩️',Llegion:'💀',Lwraith:'👑',Fshat:'💎',Fgat:'🌀',Fcycl:'🌪️',Ffury:'🩸',Fcold:'🧊',Fsun:'☀️',Fund:'⚰️',Freap:'🪓'};
 // How a stat reads on a card: [label, format]. Anything not listed (on/off effects) is left to the card's own words.
 const r1=v=>+v.toFixed(1),pc=v=>Math.round(v*100)+'%',sec=v=>v.toFixed(2)+'s';
 const STAT={dmg:['Damage',r1],rate:['Time between shots',sec],shots:['Bullets',r1],pierce:['Pierces',r1],bounce:['Bounces',r1],speed:['Speed',Math.round],maxHp:['Max health',Math.round],regen:['Healing a second',r1],
@@ -815,14 +1005,15 @@ function nextNote(){
 
 // A run is saved at every between-wave screen, so a closed tab or a phone call never loses more than one wave.
 // The offered cards are saved too: reloading does not deal new ones.
-const RUNKEYS=['k','s','wave','score','kills','untouched','picks','scrap','revived','next','rerolls','bossKills','best','shieldUp'];
+const RUNKEYS=['k','s','wave','score','kills','untouched','picks','scrap','revived','next','rerolls','bossKills','best','shieldUp','seal','sealN','dmgBy','abilUsed','day','rule','bossOff'];
+const slot=()=>G.day?'runD':'run'; // a daily run and an ordinary one are kept apart, so neither overwrites the other
 function checkpoint(stage,offer){
   if(!G.wave)return;
   const r={v:1,stage,offer:offer||null,hp:G.p.hp,min:G.min.map(m=>({hp:m.hp,max:m.max,r:m.r}))};for(const k of RUNKEYS)r[k]=G[k];
-  save.run=r;G.saved=true;persist();
+  save[slot()]=r;G.saved=true;persist();
 }
-function resumeRun(){
-  const r=save.run;if(!r||r.v!==1||!LO[r.k]){save.run=null;persist();renderMenu();return}
+function resumeRun(where){
+  where=where==='runD'?'runD':'run';const r=save[where];if(!r||r.v!==1||!LO[r.k]){save[where]=null;persist();renderMenu();return}
   const c=JSON.parse(JSON.stringify(r));makeGame(c.k);
   for(const k of RUNKEYS)if(c[k]!==undefined&&c[k]!==null)G[k]=c[k];
   G.next=c.next;G.saved=true;G.p.hp=c.hp;G.min=c.min.map((m,i)=>({x:W/2+Math.cos(i)*40,y:H/2+Math.sin(i)*40,r:m.r,hp:m.hp,max:m.max,atkT:0,hitT:0,temp:false,life:0}));
@@ -832,11 +1023,15 @@ function resumeRun(){
 function nextScreen(){if(G.k==='tech')openTree();else openPick()}
 function afterWave(){if(G.wave%5===0&&legendOpts().length)openLegend();else nextScreen()}
 const legendPool=()=>LEGEND[G.k].concat(LEGEND.common);
-function legendOpts(){return shuffle(legendPool().filter(u=>!G.picks[u.id])).slice(0,3)}
+function legendOpts(){reseed(G.wave+6000);return shuffle(legendPool().filter(u=>!G.picks[u.id])).slice(0,3)}
+// The fusion a card leads to, so a build can be aimed at one.
+function fuseHint(id){for(const f of FUSE[G.k]||[]){if(!f.need.includes(id)||G.picks[f.id]||G.picks[id])continue;const o=f.need.find(x=>x!==id);
+  return '<div class="fx">⚗️ '+(G.picks[o]?'Completes '+f.name:'With '+NAMES[o]+': '+f.name)+'</div>'}return ''}
 function cardHtml(u,i,attr,gold){
   const lv=G.picks[u.id]||0,inf=u.max===Infinity,d=delta(u);
+  if(u.need)return '<button class="card fuse" '+attr+'="'+i+'"><div class="ic">'+ICON[u.id]+'</div><div><div class="t"><span>'+esc(u.name)+'</span><span class="tag">⚗️ fusion</span></div><div class="d">'+esc(u.desc)+'</div><div class="fx">'+u.need.map(x=>NAMES[x]).join(' + ')+'</div></div></button>';
   return '<button class="card'+(gold||inf?' gold':'')+'" '+attr+'="'+i+'"><div class="ic">'+(ICON[u.id]||'✨')+'</div><div><div class="t"><span>'+esc(u.name)+'</span>'+
-    (inf?'<span class="tag">∞'+(lv?' ×'+lv:'')+'</span>':gold?'<span class="tag">★ once</span>':lv?'':'<span class="tag">new</span>')+'</div><div class="d">'+esc(u.desc)+'</div>'+(d?'<div class="dl">'+d+'</div>':'')+
+    (inf?'<span class="tag">∞'+(lv?' ×'+lv:'')+'</span>':gold?'<span class="tag">★ once</span>':lv?'':'<span class="tag">new</span>')+'</div><div class="d">'+esc(u.desc)+'</div>'+(d?'<div class="dl">'+d+'</div>':'')+(gold?'':fuseHint(u.id))+
     (!gold&&!inf&&u.max>1?pips(lv,u.max):'')+'</div></button>';
 }
 function openLegend(ids){
@@ -851,11 +1046,12 @@ function openPick(ids){
   G.state='pick';
   const all=UP[G.k],pool=all.filter(u=>(G.picks[u.id]||0)<u.max);
   let opts;
-  if(ids)opts=ids.map(id=>id==='od'?OVERDRIVE:all.find(u=>u.id===id)).filter(Boolean);
-  else{opts=shuffle(pool.slice()).slice(0,3);if(opts.length<3)opts.push(OVERDRIVE)}
+  const n=rule().cards||3+forged('wide'),fused=FUSE[G.k].filter(u=>!G.picks[u.id]&&u.need.every(x=>G.picks[x]));
+  if(ids)opts=ids.map(id=>id==='od'?OVERDRIVE:all.concat(FUSE[G.k]).find(u=>u.id===id)).filter(Boolean);
+  else{reseed(G.wave+7000+G.rerolls*100);opts=fused.slice(0,1).concat(shuffle(pool.slice())).slice(0,n);if(opts.length<Math.min(n,3))opts.push(OVERDRIVE)}
   checkpoint('pick',opts.map(u=>u.id));
-  const can=G.rerolls>0&&pool.length>3;
-  let h='<div class="wrap"><div class="kv" style="margin:0"><span>Wave '+G.wave+' cleared</span><b>'+G.score.toLocaleString()+'</b></div>'+nextNote()+'<div class="grow"></div><h2 style="margin:16px 0 10px">Choose an upgrade</h2>';
+  const can=G.rerolls>0&&pool.length>n;
+  let h='<div class="wrap"><div class="kv" style="margin:0"><span>'+(G.wave?'Wave '+G.wave+' cleared':'🚀 Head Start')+'</span><b>'+G.score.toLocaleString()+'</b></div>'+nextNote()+'<div class="grow"></div><h2 style="margin:16px 0 10px">Choose an upgrade</h2>';
   opts.forEach((u,i)=>{h+=cardHtml(u,i,'data-i')});
   h+='<button class="btn" id="reroll"'+(can?'':' disabled')+' style="margin-top:0">🎲 Deal new cards ('+G.rerolls+' left)</button>';
   h+='<div class="note"><b>Your build:</b> '+esc(buildText())+'</div></div>';
@@ -867,8 +1063,8 @@ function nodeCost(n){return n.repeat?n.cost+(n.step||8)*(G.picks[n.id]||0):n.cos
 // Where a node stands: owned (nothing more to buy), can (affordable now), or why not.
 function nodeState(row,i){
   const n=row[i],have=G.picks[n.id]||0,cost=nodeCost(n);
-  const owned=!!have&&(!n.repeat||have>=n.max),early=!!n.wave&&G.wave+1<n.wave,req=(n.free||i===0||G.picks[row[i-1].id])&&!early;
-  return {n,have,cost,owned,req,can:!owned&&req&&G.scrap>=cost,why:owned?'Built':early?'Opens at wave '+n.wave:!req?'Needs '+row[i-1].name+' first':G.scrap<cost?'Needs '+(cost-G.scrap)+' more scrap':''};
+  const owned=!!have&&(!n.repeat||have>=n.max),early=!!n.wave&&G.wave+1<n.wave,req=(n.need?n.need.every(x=>G.picks[x]):n.free||i===0||G.picks[row[i-1].id])&&!early;
+  return {n,have,cost,owned,req,can:!owned&&req&&G.scrap>=cost,why:owned?'Built':early?'Opens at wave '+n.wave:!req?'Needs '+(n.need?n.need.map(x=>NAMES[x]).join(' and '):row[i-1].name)+' first':G.scrap<cost?'Needs '+(cost-G.scrap)+' more scrap':''};
 }
 function findNode(id){for(const [,row] of TREE){const i=row.findIndex(n=>n.id===id);if(i>=0)return nodeState(row,i)}return null}
 function buyNode(id){const st=findNode(id);if(!st||!st.can)return false;G.scrap-=st.cost;st.n.a(G.s);G.picks[id]=st.have+1;sfx('pick');return true}
@@ -900,9 +1096,31 @@ function openTree(){
 }
 
 // ---------- game over and scores ----------
+// Damage by source, biggest first: which part of the build did the work.
+const SRC={gun:'Bullets',sword:'Sword',tech:'Blaster',drone:'Drones',sentry:'Sentries',mine:'Mines',shock:'Shock Shield',power:'Lightning',meteor:'Meteor',aura:'Fire Aura',push:'Telekinesis',cold:'Deep Freeze',minion:'Minions',necro:'Soul Bolt',seal:'The seal',arena:'The arena'};
+function dmgHtml(){
+  const l=Object.entries(G.dmgBy).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),sum=l.reduce((a,x)=>a+x[1],0);if(!l.length)return '';
+  return '<div class="note"><b>What did the damage</b><div class="dmg" style="margin-top:8px">'+l.slice(0,5).map(x=>'<span>'+(x[0]==='ability'?LO[G.k].ability:SRC[x[0]]||x[0])+'</span><i style="width:'+Math.max(2,x[1]/l[0][1]*100).toFixed(0)+'%;background:'+LO[G.k].color+'"></i><b>'+Math.round(x[1]/sum*100)+'%</b>').join('')+'</div></div>';
+}
+const fellTo=()=>(G.p.hp<=0?'fell on wave ':'ended on wave ')+G.wave+(G.p.hp<=0&&G.killer?' to '+G.killer:'');
+const emberNote=em=>'<div class="note gold"><b>🔥 +'+em+' embers</b> · '+save.embers+' to spend in the Forge</div>';
+function dailyOver(em){
+  const d=save.daily[G.day],first=!d,better=first||G.score>d.score,share='Holdfast daily '+G.day+': '+LO[G.k].icon+' '+RULES[G.rule].icon+' wave '+G.wave+', '+G.score.toLocaleString()+' points. https://jakoreilly.github.io/holdfast/';
+  save.daily[G.day]={k:G.k,rule:G.rule,score:better?G.score:d.score,wave:better?G.wave:d.wave,tries:(d?d.tries:0)+1};if(first)save.embers+=10;
+  for(const k of Object.keys(save.daily).sort().slice(0,-60))delete save.daily[k];
+  checkMedals();persist();const b=save.daily[G.day],n=streak();$('hud').style.display='none';$('abil').style.display='none';
+  $('over').innerHTML='<div class="wrap"><p class="sub c" style="margin:6px 0 0">📅 Daily · '+LO[G.k].name+' · '+fellTo()+'</p><div class="big" id="fin">'+G.score.toLocaleString()+'</div><p class="sub c">'+(first?'Your first try today':better?'<b style="color:var(--accent)">Best try today!</b>':'Your best today is '+b.score.toLocaleString())+'</p>'+
+    '<div class="tiles"><div><b>'+b.tries+'</b>tr'+(b.tries===1?'y':'ies')+' today</div><div><b>'+G.kills+'</b>kills</div><div><b>'+G.best+'</b>top combo</div><div><b>'+n+'</b>day streak</div></div>'+emberNote(em+(first?10:0))+dmgHtml()+
+    '<div class="note"><b>Build:</b> '+esc(buildText())+'</div><button class="btn" id="shareB">Share this result</button><div class="dock"><button class="btn primary" id="again">Try again</button><button class="btn" id="other">Menu</button></div></div>';
+  show('over');$('again').onclick=()=>newDaily();$('other').onclick=()=>{G=null;renderMenu()};
+  $('shareB').onclick=async()=>{try{if(navigator.share)await navigator.share({text:share});else{await navigator.clipboard.writeText(share);$('shareB').textContent='Copied'}}catch(e){if(e&&e.name!=='AbortError')$('shareB').textContent='Could not share here'}};
+}
 function gameOver(){
   if(G.state==='over')return;
-  G.state='over';sfx('over');buzz(250);save.run=null;
+  G.state='over';sfx('over');buzz(250);save[slot()]=null;
+  const em=embersFor();save.embers+=em;if(!G.day)save.st.best[G.k]=Math.max(save.st.best[G.k]||0,G.wave);
+  if(G.day){dailyOver(em);return}
+  checkMedals();
   const k=G.k,sig=Object.keys(G.picks).sort().join('+')||'none';
   save.sigs[k]=save.sigs[k]||[];
   const fresh=!save.sigs[k].includes(sig);
@@ -922,20 +1140,21 @@ function gameOver(){
   else idea=IDEAS[Math.floor(Math.random()*IDEAS.length)];
   $('hud').style.display='none';$('abil').style.display='none';
   const rec=rank===1&&prev,gap=prev?prev.score-final:0;
-  let h='<div class="wrap"><p class="sub c" style="margin:6px 0 0">'+LO[k].icon+' '+LO[k].name+' · fell on wave '+G.wave+'</p><div class="big" id="fin">'+final.toLocaleString()+'</div>'+
+  let h='<div class="wrap"><p class="sub c" style="margin:6px 0 0">'+LO[k].icon+' '+LO[k].name+' · '+fellTo()+'</p><div class="big" id="fin">'+final.toLocaleString()+'</div>'+
     '<p class="sub c">'+(rec?'<b style="color:var(--accent)">New best! '+(final-prev.score).toLocaleString()+' more than before</b>':prev&&gap>0?gap.toLocaleString()+' short of your best':'Your first '+LO[k].name+' score')+'</p>';
   h+='<div class="tiles"><div><b>#'+rank+'</b>of '+mine.length+'</div><div><b>'+G.kills+'</b>kills</div><div><b>'+G.best+'</b>top combo</div><div><b>'+G.untouched+'</b>untouched</div></div>';
   if(fresh)h+='<div class="note gold"><b>🌱 Fresh Strategy +'+bonus.toLocaleString()+'</b> (15%, included). You have not tried this exact mix of upgrades before.</div>';
   else h+='<div class="note">Same build as an earlier run, so no Fresh Strategy bonus. Change one upgrade next time to earn 15% extra.</div>';
-  h+='<div class="note"><b>Build:</b> '+esc(entry.build)+'</div>';
+  h+=emberNote(em)+dmgHtml()+'<div class="note"><b>Build:</b> '+esc(entry.build)+'</div>';
   h+='<div class="note">💡 <b>Idea:</b> '+esc(idea)+'</div>';
   h+='<label for="nm">Name on the board</label><input id="nm" maxlength="14" value="'+esc(entry.name)+'">';
-  h+='<div class="dock"><button class="btn primary" id="again">Play again</button><div class="row2"><button class="btn" id="other">Menu</button><button class="btn" id="toBoard">High scores</button></div></div></div>';
+  h+='<div class="dock"><button class="btn primary" id="again">Play again</button><div class="row2"><button class="btn" id="other">Menu</button><button class="btn" id="toForge">Forge</button><button class="btn" id="toBoard">Scores</button></div></div></div>';
   $('over').innerHTML=h;show('over');
   const nm=$('nm');nm.onchange=()=>{const v=nm.value.trim().slice(0,14)||'Player';save.name=v;const e=save.scores.find(s=>s.id===entry.id);if(e)e.name=v;persist()};
   const commit=()=>{if(nm.value.trim())nm.onchange()};
   $('again').onclick=()=>{commit();newGame(k)};
   $('other').onclick=()=>{commit();G=null;renderMenu()};
+  $('toForge').onclick=()=>{commit();G=null;renderForge()};
   $('toBoard').onclick=()=>{commit();renderBoard(k,entry.id)};
 }
 function renderBoard(tab,hl){
@@ -967,14 +1186,42 @@ function renderMenu(){
   for(const x of ORDER)h+='<button data-k="'+x+'" aria-label="'+LO[x].name+'" aria-pressed="'+(x===k)+'" class="'+(x===k?'on':'')+'" style="--c:'+LO[x].color+'"><canvas width="116" height="116" data-h="'+x+'"></canvas></button>';
   h+='</div>'+(run?'<button class="btn primary" id="mCont">Continue '+LO[run.k].name+' · wave '+(run.wave+1)+'</button>':'')+
     '<button class="btn'+(run?'':' primary')+'" id="mPlay">'+(run?'New run with ':'Play ')+L.name+'</button>'+
+    '<div class="row2"><button class="btn" id="mDaily">📅 Daily'+(save.daily[today()]?' ✓':'')+'</button><button class="btn" id="mForge">🔥 Forge · '+save.embers+'</button></div>'+
     '<div class="row2"><button class="btn" id="mBoard">Scores</button><button class="btn" id="mGuide">Guide</button><button class="btn" id="mSet">Settings</button></div>';
   if(!BRIDGE)h+='<p class="foot">Add to your home screen to play offline · <a href="https://github.com/jakoreilly/holdfast" target="_blank" rel="noopener">source</a></p>';
   h+='</div>';
   $('menu').innerHTML=h;show('menu');
   $('menu').querySelectorAll('[data-h]').forEach(c=>{const g=c.getContext('2d');g.translate(58,60);g.scale(2.1,2.1);drawHero(g,c.dataset.h,14,{aim:-.5,t:0,recoil:0})});
   $('menu').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{menuK=b.dataset.k;save.last=menuK;persist();renderMenu()});
-  $('mPlay').onclick=()=>newGame(menuK);if(run)$('mCont').onclick=resumeRun;
+  let sure=!run;$('mPlay').onclick=()=>{if(!sure){sure=true;$('mPlay').textContent='Tap again: this ends your saved run';return}newGame(menuK)};if(run)$('mCont').onclick=()=>resumeRun();
+  $('mDaily').onclick=renderDaily;$('mForge').onclick=()=>renderForge();
   $('mBoard').onclick=()=>renderBoard('all');$('mGuide').onclick=()=>renderGuide();$('mSet').onclick=()=>renderSettings(renderMenu);
+}
+function renderDaily(){
+  const day=today(),d=dailyOf(day),U=RULES[d.rule],b=save.daily[day],n=streak(),run=save.runD&&save.runD.day===day?save.runD:null;
+  let h='<div class="wrap" style="--c:'+LO[d.k].color+'"><h2>📅 Daily run</h2><p class="sub">One set run a day, the same for everyone: same loadout, same waves, same cards. Forge perks are off. Try as often as you like; your best counts. The first finish each day pays 10 extra embers.</p>'+
+    '<div class="lname">'+LO[d.k].icon+' '+LO[d.k].name+'</div><div class="note gold"><b>'+U.icon+' '+U.name+'</b><br>'+U.desc+'.</div>'+
+    '<div class="tiles" style="grid-template-columns:repeat(3,1fr)"><div><b>'+(b?b.score.toLocaleString():'-')+'</b>best today</div><div><b>'+(b?b.wave:'-')+'</b>wave</div><div><b>'+n+'</b>day streak</div></div>';
+  const old=Object.keys(save.daily).filter(x=>x!==day).sort().reverse().slice(0,14);
+  if(old.length)h+='<h3>Earlier days</h3><table>'+old.map(x=>{const o=save.daily[x];return '<tr><td>'+LO[o.k].icon+' '+RULES[o.rule].icon+'</td><td><b>'+x+'</b><div class="b">'+RULES[o.rule].name+' · wave '+o.wave+'</div></td><td class="r">'+o.score.toLocaleString()+'</td></tr>'}).join('')+'</table>';
+  h+='<div class="dock">'+(run?'<button class="btn primary" id="dCont">Continue · wave '+(run.wave+1)+'</button>':'')+'<button class="btn'+(run?'':' primary')+'" id="dPlay">'+(run?'Start again':b?'Try again':'Play today\'s run')+'</button><button class="btn" id="dBack">Back</button></div></div>';
+  $('daily').innerHTML=h;show('daily');
+  if(run)$('dCont').onclick=()=>resumeRun('runD');$('dPlay').onclick=newDaily;$('dBack').onclick=renderMenu;
+}
+function renderForge(tab){
+  tab=tab||'forge';const got=MEDALS.filter(m=>save.medals[m.id]).length,spent=FORGE.reduce((a,f)=>{for(let i=0;i<(save.forge[f.id]||0);i++)a+=f.cost+(f.step||0)*i;return a},0);
+  let h='<div class="wrap"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Forge</h2><span class="tag" style="font-size:16px">🔥 '+save.embers+' embers</span></div>'+
+    '<div class="tabs"><button data-t="forge" class="'+(tab==='forge'?'on':'')+'" style="font-size:15px">Perks</button><button data-t="medals" class="'+(tab==='medals'?'on':'')+'" style="font-size:15px">Medals '+got+'/'+MEDALS.length+'</button></div>';
+  if(tab==='forge'){h+='<p class="sub" style="margin:0">Every run earns embers for the waves you clear. Perks last for good, and are off in the daily run.</p>';
+    for(const f of FORGE){const lv=save.forge[f.id]||0,full=lv>=f.max,c=forgeCost(f);h+='<div class="perk"><div class="ic">'+f.icon+'</div><div><b>'+f.name+'</b><br>'+f.desc+pips(lv,f.max)+'</div><button class="btn" data-f="'+f.id+'"'+(full||save.embers<c?' disabled':'')+'>'+(full?'Full':'🔥 '+c)+'</button></div>'}
+    if(spent)h+='<button class="btn" id="fReset">Take it all back (+'+spent+' embers)</button>'}
+  else for(const m of MEDALS)h+='<div class="perk '+(save.medals[m.id]?'got':'off')+'"><div class="ic">'+(save.medals[m.id]?m.icon:'🔒')+'</div><div><b>'+m.name+'</b><br>'+m.desc+'</div><span class="tag">'+(save.medals[m.id]?'✓':'🔥 '+m.e)+'</span></div>';
+  h+='<div class="dock"><button class="btn primary" id="fBack">Back</button></div></div>';
+  const el=$('forge'),y=el.scrollTop,was=el.classList.contains('on')&&el.dataset.tab===tab;el.innerHTML=h;show('forge');el.dataset.tab=tab;if(was)el.scrollTop=y;
+  el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>renderForge(b.dataset.t));
+  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const f=FORGE.find(x=>x.id===b.dataset.f),c=forgeCost(f);if((save.forge[f.id]||0)>=f.max||save.embers<c)return;save.embers-=c;save.forge[f.id]=(save.forge[f.id]||0)+1;persist();sfx('pick');renderForge(tab)});
+  if($('fReset'))$('fReset').onclick=()=>{save.embers+=spent;save.forge={};persist();renderForge(tab)};
+  $('fBack').onclick=renderMenu;
 }
 function renderSettings(back){
   const rows=[
@@ -991,9 +1238,12 @@ function renderSettings(back){
   $('sBack').onclick=back;
 }
 function renderGuide(){
-  const foes=[['grunt',1,'Walks at you.'],['runner',2,'Small and fast.'],['brute',3,'Slow, tough and hits hard.'],['spitter',4,'Keeps its distance and shoots.'],['splitter',6,'Breaks into two fast shards.'],['bomber',7,'Stops beside you and blows up. Kill it first and the blast hits its friends.'],['healer',9,'Hangs back and heals the others. Kill it first.']];
+  const foes=[['grunt',1,'Walks at you.'],['runner',2,'Small and fast.'],['brute',3,'Slow, tough and hits hard.'],['spitter',4,'Keeps its distance and shoots.'],['splitter',6,'Breaks into two fast shards.'],['bomber',7,'Stops beside you and blows up. Kill it first and the blast hits its friends.'],['healer',9,'Hangs back and heals the others. Kill it first.'],['bulwark',11,'Its shield stops most of a hit from the front, and turns slowly. Circle round to its back. Blasts ignore the shield.'],['phantom',13,'Fades out for a moment. Faded, it cannot be hit and cannot hurt you.'],['drummer',16,'Hangs back and makes the enemies near it faster. Kill it first.']];
   let h='<div class="wrap"><h2>Field guide</h2><div class="note"><b>Drag anywhere to move.</b> Attacks fire on their own. Tap the round button for your ability: kills with it score double.</div>'+
-    '<div class="note"><b>Score more:</b> keep a combo going, clear waves untouched, and try new mixes of upgrades. Each new mix earns 15% extra.</div><h3>Pickups</h3><div class="note">❤️ heals 20% · 🔥 double damage for 6 seconds · 🔋 refills your ability</div><h3>Enemies</h3>';
+    '<div class="note"><b>Score more:</b> keep a combo going, clear waves untouched, and try new mixes of upgrades. Each new mix earns 15% extra.</div>'+
+    '<h3>The seal</h3><div class="note">Stand on the ring in the middle to charge it. The charge stays when you step off. Full, it <b>erupts</b>: enemies near it lose half their health, shots vanish and you heal 8%.</div>'+
+    '<h3>Fusions</h3><div class="note">Some pairs of upgrades fuse. ⚗️ on a card names its partner. Own both and the fused card is in your next deal.</div>'+
+    '<h3>Arenas</h3><div class="note">The arena changes every five waves. After the Keep, the floor joins in: <b>ember vents</b>, <b>ice bursts</b>, <b>spore clouds</b> and <b>void wells</b>. Each is marked first, and each hurts or slows enemies too.</div><h3>Pickups</h3><div class="note">❤️ heals 20% · 🔥 double damage for 6 seconds · 🔋 refills your ability</div><h3>Enemies</h3>';
   for(const f of foes)h+='<div class="foe"><canvas width="120" height="120" data-f="'+f[0]+'"></canvas><div><b>'+f[0][0].toUpperCase()+f[0].slice(1)+'</b> · from wave '+f[1]+'<br>'+f[2]+'</div></div>';
   h+='<div class="note">A <b>gold ring</b> marks an elite: tougher, and worth triple.</div><h3>Bosses, every fifth wave</h3>';
   BOSSES.forEach((b,i)=>{h+='<div class="foe"><canvas width="120" height="120" data-f="boss" data-b="'+i+'"></canvas><div><b>'+b.name+'</b><br>'+b.desc+'.</div></div>'});
@@ -1066,13 +1316,19 @@ const BODY={
     g.strokeStyle='#ffbe0b';g.lineWidth=r*.24;g.beginPath();g.arc(0,0,r*.72,2,4.28);g.stroke();eyes(g,r,.4,.36,.24,'#b3261e')},
   healer(g,r,c){g.fillStyle=skin(g,r,c);g.beginPath();for(let i=0;i<=40;i++){const a=i/40*TAU,q=r*(1+.09*Math.sin(a*8));g[i?'lineTo':'moveTo'](Math.cos(a)*q,Math.sin(a)*q)}g.closePath();g.fill();edge(g,c,2);
     g.fillStyle='#fff';const w=r*.34,l=r*1.2;g.beginPath();g.roundRect(-w/2,-l/2,w,l,2);g.roundRect(-l/2,-w/2,l,w,2);g.fill()},
+  bulwark(g,r,c){g.fillStyle=skin(g,r,c);g.beginPath();g.arc(-r*.1,0,r*.86,0,TAU);g.fill();edge(g,c,2);eyes(g,r,.2,.3,.2);
+    g.strokeStyle='#1a2430';g.lineWidth=r*.46;g.lineCap='round';g.beginPath();g.arc(-r*.1,0,r*1.12,-1.0,1.0);g.stroke();g.strokeStyle='#cfdbe8';g.lineWidth=r*.3;g.stroke();g.strokeStyle='#7f93a8';g.lineWidth=r*.09;g.beginPath();g.arc(-r*.1,0,r*1.12,-.85,.85);g.stroke()},
+  phantom(g,r,c){g.fillStyle=skin(g,r,c);g.beginPath();g.moveTo(r*.95,0);g.bezierCurveTo(r*.9,-r*1.1,-r*.4,-r*1.0,-r*1.3,-r*.7);g.lineTo(-r*.85,-r*.25);g.lineTo(-r*1.45,0);g.lineTo(-r*.85,r*.25);g.lineTo(-r*1.3,r*.7);g.bezierCurveTo(-r*.4,r*1.0,r*.9,r*1.1,r*.95,0);g.closePath();g.fill();edge(g,c,1.8);
+    g.fillStyle='#06201e';for(const k of[-1,1]){g.beginPath();g.ellipse(r*.38,k*r*.34,r*.24,r*.17,k*.4,0,TAU);g.fill()}},
+  drummer(g,r,c){g.fillStyle=skin(g,r,c);g.beginPath();g.arc(-r*.15,0,r*.88,0,TAU);g.fill();edge(g,c,2);eyes(g,r,.02,.3,.18);
+    g.fillStyle='#7a3b1e';g.beginPath();g.ellipse(r*.85,0,r*.4,r*.62,0,0,TAU);g.fill();edge(g,'#7a3b1e',1.6);g.fillStyle='#f3e3c3';g.beginPath();g.ellipse(r*.92,0,r*.26,r*.46,0,0,TAU);g.fill();g.strokeStyle='#e9dcc4';g.lineWidth=r*.14;g.lineCap='round';for(const k of[-1,1]){g.beginPath();g.moveTo(r*.05,k*r*.95);g.lineTo(r*.8,k*r*.3);g.stroke()}},
   boss(g,r,c){g.fillStyle=skin(g,r,c);g.beginPath();g.arc(0,0,r*.92,0,TAU);g.fill();edge(g,c,3.5);g.strokeStyle=hexA(lite(c,.5),.5);g.lineWidth=2;g.beginPath();g.arc(0,0,r*.74,2.2,4.1);g.stroke();
     g.fillStyle='#12060c';g.beginPath();g.ellipse(r*.36,0,r*.36,r*.5,0,0,TAU);g.fill();g.fillStyle='#ffe08a';g.beginPath();g.ellipse(r*.44,0,r*.22,r*.34,0,0,TAU);g.fill();g.fillStyle='#12060c';g.beginPath();g.ellipse(r*.5,0,r*.07,r*.27,0,0,TAU);g.fill()},
 };
 function bossSpikes(g,r,bk){
   const c=dark(BOSSES[bk].color,.35);g.fillStyle=c;
   if(bk===1){for(const k of[-1,1]){g.beginPath();g.moveTo(r*.1,k*r*.85);g.quadraticCurveTo(r*1.1,k*r*1.45,r*1.65,k*r*.6);g.quadraticCurveTo(r*1.05,k*r*.95,r*.75,k*r*.45);g.closePath();g.fillStyle='#efe3cb';g.fill();edge(g,c,2)}return}
-  const n=bk===2?8:12;for(let i=0;i<n;i++){g.save();g.rotate(i*TAU/n);g.beginPath();if(bk===2){g.moveTo(r*.7,-r*.1);g.quadraticCurveTo(r*1.25,-r*.35,r*1.5,r*.12);g.quadraticCurveTo(r*1.1,-r*.05,r*.7,r*.14)}else{g.moveTo(r*.78,-r*.2);g.lineTo(r*1.32,0);g.lineTo(r*.78,r*.2)}g.closePath();g.fill();edge(g,c,2);g.restore()}
+  const n=[12,0,8,6,5][bk];for(let i=0;i<n;i++){g.save();g.rotate(i*TAU/n);g.beginPath();if(bk===2){g.moveTo(r*.7,-r*.1);g.quadraticCurveTo(r*1.25,-r*.35,r*1.5,r*.12);g.quadraticCurveTo(r*1.1,-r*.05,r*.7,r*.14)}else if(bk===3){g.moveTo(r*.7,-r*.3);g.lineTo(r*1.6,-r*.05);g.lineTo(r*1.6,r*.05);g.lineTo(r*.7,r*.3)}else if(bk===4){g.moveTo(r*.7,-r*.42);g.lineTo(r*1.5,-r*.3);g.lineTo(r*1.05,0);g.lineTo(r*1.5,r*.3);g.lineTo(r*.7,r*.42)}else{g.moveTo(r*.78,-r*.2);g.lineTo(r*1.32,0);g.lineTo(r*.78,r*.2)}g.closePath();g.fill();edge(g,c,2);g.restore()}
 }
 function bodySprite(type,r,c,tint){
   return sprite('b'+type+r.toFixed(1)+c+(tint||''),r*1.6+3,g=>{BODY[type](g,r,c);if(tint){g.globalCompositeOperation='source-atop';g.fillStyle=tint==='hit'?'rgba(255,255,255,'+(type==='boss'?.28:.6)+')':'rgba(130,190,235,.65)';g.fillRect(-99,-99,198,198)}})}
@@ -1131,12 +1387,19 @@ function draw(){
   for(const m of motes){const y=(m.y-clock*.012*m.s)%1;glow((m.x+Math.sin(clock*.3+m.p)*.02)*W,(y<0?y+1:y)*H,5+7*m.s,T.glow,.22+.14*Math.sin(clock+m.p))}
   if(!G){cx.restore();return}
   const p=G.p,s=G.s,t=G.t;
+  // the seal's charge, drawn on the floor
+  {const c=T.glow,x=W/2,y=H/2,a=G.onSeal?1:.55;if(G.onSeal)glow(x,y,SEAL_R*1.5,c,.3+.4*G.seal);cx.lineCap='butt';cx.strokeStyle=hexA(c,.22*a+.08);cx.lineWidth=6;cx.beginPath();cx.arc(x,y,SEAL_R,0,7);cx.stroke();
+    if(G.seal>.005){cx.strokeStyle=hexA(c,.9*a);cx.lineWidth=6;cx.beginPath();cx.arc(x,y,SEAL_R,-TAU/4,-TAU/4+TAU*G.seal);cx.stroke()}}
+  for(const h of G.haz){const D=HAZ[h.k],f=h.warn>0?1-h.warn/D.warn:1;
+    if(h.warn>0){cx.fillStyle=hexA(D.c,.08+.16*f);cx.beginPath();cx.arc(h.x,h.y,h.r,0,7);cx.fill();cx.strokeStyle=hexA(D.c,.9);cx.lineWidth=2.5;cx.setLineDash([9,7]);cx.beginPath();cx.arc(h.x,h.y,h.r,0,7);cx.stroke();cx.setLineDash([]);cx.lineWidth=2;cx.beginPath();cx.arc(h.x,h.y,h.r*f,0,7);cx.stroke()}
+    else if(h.k==='spore'){const al=Math.min(1,h.life);cx.fillStyle=hexA(D.c,.16*al);cx.beginPath();cx.arc(h.x,h.y,h.r,0,7);cx.fill();cx.strokeStyle=hexA(D.c,.5*al);cx.lineWidth=2;cx.stroke();for(let i=0;i<6;i++){const q=t*.6+i*TAU/6;glow(h.x+Math.cos(q)*h.r*.55,h.y+Math.sin(q*1.3)*h.r*.55,h.r*.5,D.c,.35*al)}}
+    else{glow(h.x,h.y,h.r*1.1,D.c,.6);cx.strokeStyle=hexA(D.c,.7);cx.lineWidth=2;for(let i=0;i<3;i++){const q=1-((t*.9+i/3)%1);cx.beginPath();cx.arc(h.x,h.y,h.r*q,0,7);cx.stroke()}}}
   glow(p.x,p.y,130,G.rage>0?'#ff8c42':LO[G.k].color,.2);
   for(const m of G.mines){const on=m.arm<=0;shadow(m.x,m.y+3,7);stamp(sprite('mine'+on,12,g=>{g.fillStyle='#39414f';poly(g,8,8,0);g.fill();g.strokeStyle='#0b0e14';g.lineWidth=1.5;g.stroke();g.fillStyle=on?'#ffb703':'#6b7280';g.beginPath();g.arc(0,0,3.2,0,7);g.fill()}),m.x,m.y);if(on)glow(m.x,m.y,12+3*Math.sin(t*6),'#ffb703',.5)}
   for(const st of G.sent){shadow(st.x,st.y+5,16);
     stamp(sprite('base',20,g=>{g.fillStyle='#33443c';poly(g,8,17,Math.PI/8);g.fill();g.strokeStyle='#0b120f';g.lineWidth=2;g.stroke();g.strokeStyle='#5d7f45';g.lineWidth=1.5;g.beginPath();g.arc(0,0,12,0,7);g.stroke()}),st.x,st.y);
     stamp(sprite('gun'+!!s.rockets,30,g=>{g.fillStyle=s.rockets?'#a8542c':'#6f8579';g.beginPath();g.roundRect(0,-4.5,s.rockets?22:25,9,3);g.fill();g.strokeStyle='#0b120f';g.lineWidth=1.6;g.stroke();g.fillStyle='#95e06c';g.beginPath();g.arc(0,0,8,0,7);g.fill();g.stroke()}),st.x,st.y,st.a||.0001)}
-  if(G.k==='powers'&&s.aura){glow(p.x,p.y,104,'#ff7828',.42+.08*Math.sin(t*5));cx.strokeStyle='rgba(255,150,60,.4)';cx.lineWidth=2;cx.setLineDash([10,8]);cx.lineDashOffset=-t*40;cx.beginPath();cx.arc(p.x,p.y,72,0,7);cx.stroke();cx.setLineDash([])}
+  if(G.k==='powers'&&s.aura){const aR=s.auraR||72;glow(p.x,p.y,aR*1.45,'#ff7828',.42+.08*Math.sin(t*5));cx.strokeStyle='rgba(255,150,60,.4)';cx.lineWidth=2;cx.setLineDash([10,8]);cx.lineDashOffset=-t*40;cx.beginPath();cx.arc(p.x,p.y,aR,0,7);cx.stroke();cx.setLineDash([])}
   for(const o of G.drops){if(o.life<3&&Math.floor(o.life*5)%2)continue;const D=DROPS[o.k],y=o.y+Math.sin(t*4+o.x)*3;glow(o.x,y,30,D.color,.6);
     stamp(sprite('drop'+o.k,18,g=>{g.fillStyle='#131924';g.beginPath();g.arc(0,0,14,0,7);g.fill();g.strokeStyle=D.color;g.lineWidth=2.5;g.stroke();g.font='15px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(D.icon,0,1)}),o.x,y)}
   for(const e of G.en)if(!e.dead)shadow(e.x,e.y+e.r*.35,e.r);
@@ -1148,16 +1411,24 @@ function draw(){
     if(e.dead)continue;const boss=e.type==='boss',col=boss?BOSSES[e.bk].color:e.color;
     if(e.fuse>0){const f=1-e.fuse/.75;cx.fillStyle='rgba(255,190,11,'+(.08+.2*f)+')';cx.beginPath();cx.arc(e.x,e.y,BOMB_R,0,7);cx.fill();cx.strokeStyle='#ffbe0b';cx.lineWidth=2;cx.beginPath();cx.arc(e.x,e.y,BOMB_R*f,0,7);cx.stroke()} // the blast it is about to make
     if(e.wind>0){cx.save();cx.translate(e.x,e.y);cx.rotate(e.ca);cx.fillStyle='rgba(255,60,80,'+(.14+.22*(1-e.wind/.85))+')';cx.fillRect(0,-e.r,340,e.r*2);cx.fillStyle='rgba(255,120,120,.55)';cx.fillRect(0,-e.r,340*(1-e.wind/.85),e.r*2);cx.restore()} // the lane a Ram is about to charge down
+    if(e.beamW>0||e.beam>0){const L=Math.hypot(W,H),on=e.beam>0;for(let i=0;i<e.bn;i++){const a=e.ba+i*TAU/e.bn,x=e.x+Math.cos(a)*L,y=e.y+Math.sin(a)*L;cx.lineCap='butt';cx.beginPath();cx.moveTo(e.x,e.y);cx.lineTo(x,y);
+      if(on){cx.strokeStyle='rgba(255,225,77,.28)';cx.lineWidth=26;cx.stroke();cx.strokeStyle='#fff6c8';cx.lineWidth=8;cx.stroke()}else{cx.strokeStyle='rgba(255,225,77,'+(.2+.5*(1-e.beamW))+')';cx.lineWidth=2.5;cx.setLineDash([12,8]);cx.stroke();cx.setLineDash([])}}} // a Lantern's beams, dashed until they burn
+    if(e.tpW>0){cx.strokeStyle='#6ee7d8';cx.lineWidth=3;cx.beginPath();cx.arc(e.tx,e.ty,e.r*(1+e.tpW),0,7);cx.stroke();glow(e.tx,e.ty,e.r*1.8,'#6ee7d8',.5)} // where the King will appear
+    if(e.haste>0)glow(e.x,e.y,e.r*1.9,'#e0a030',.5);
+    if(e.fade>0)cx.globalAlpha=.25;else if(e.tpW>0)cx.globalAlpha=.45;
     if(e.elite)glow(e.x,e.y,e.r*2.1,'#ffd166',.5);if(boss)glow(e.x,e.y,e.r*2.4,col,e.mad?.75:.45);
     const face=Math.atan2(p.y-e.y,p.x-e.x),frozen=G.freeze>0,bob=frozen?0:Math.sin(t*(4+e.spd*.07)+e.x*.05)*.05;
     const tint=e.flash>0&&!SET.calm?'hit':frozen||e.slow>0?'ice':'';
     if(boss)stamp(sprite('sp'+e.bk,e.r*1.8,g=>bossSpikes(g,e.r,e.bk)),e.x,e.y,e.bk===1?face:t*(e.mad?1.6:.6));
-    stamp(bodySprite(e.type,e.r,col,tint),e.x,e.y,e.type==='healer'?0.0001:(e.wind>0?e.ca:face)||.0001,1+bob,1-bob);
+    stamp(bodySprite(e.type,e.r,col,tint),e.x,e.y,e.type==='healer'?0.0001:(e.wind>0?e.ca:e.type==='bulwark'?e.face:face)||.0001,1+bob,1-bob);
     if(e.type==='bomber'){const a=face,fx=e.x+Math.cos(a)*-e.r*1.35+Math.sin(a)*e.r*.5,fy=e.y+Math.sin(a)*-e.r*1.35-Math.cos(a)*e.r*.5;glow(fx,fy,e.fuse>0?20:9+3*Math.sin(t*20+e.x),'#ff9f1c',1)}
-    if(boss&&e.bk!==1&&e.shootT<.7){cx.strokeStyle='rgba(255,120,150,'+(1-e.shootT/.7)+')';cx.lineWidth=4;cx.beginPath();cx.arc(e.x,e.y,e.r+10+e.shootT*40,0,7);cx.stroke()} // shots are about to fire
+    if(boss&&e.bk!==1&&e.shootT<.7&&!(e.beamW>0||e.beam>0||e.tpW>0||e.spir>0)){cx.strokeStyle='rgba(255,120,150,'+(1-e.shootT/.7)+')';cx.lineWidth=4;cx.beginPath();cx.arc(e.x,e.y,e.r+10+e.shootT*40,0,7);cx.stroke()} // shots are about to fire
     if(e.elite){cx.strokeStyle='#ffd166';cx.lineWidth=2.5;cx.beginPath();cx.arc(e.x,e.y,e.r*1.25,0,7);cx.stroke()}
     if(e.hp<e.max&&!boss){const w=e.r*2;cx.fillStyle='rgba(0,0,0,.7)';cx.fillRect(e.x-w/2-1,e.y-e.r*1.3-8,w+2,5);cx.fillStyle=e.elite?'#ffd166':'#ff7185';cx.fillRect(e.x-w/2,e.y-e.r*1.3-7,w*Math.max(0,e.hp/e.max),3)}
+    cx.globalAlpha=1;
   }
+  // Nightfall: dark beyond your lamplight. Drawn under shots and bosses' health, so nothing that hurts comes from nowhere.
+  if(G.twist==='night'||rule().night){const g=cx.createRadialGradient(p.x,p.y,120,p.x,p.y,235);g.addColorStop(0,'rgba(4,6,12,0)');g.addColorStop(1,'rgba(4,6,12,.9)');cx.fillStyle=g;cx.fillRect(-20,-20,W+40,H+40)}
   // minions: pale ghosts with hollow eyes, fading as a Grave Call minion runs out of time
   for(const m of G.min){cx.globalAlpha=m.temp?clamp(m.life/2,0,.9):.9;glow(m.x,m.y,m.r*2.2,G.abilActive>0?'#9ef0c8':'#b8c0ff',.45);
     stamp(sprite('min'+m.r.toFixed(1),m.r+4,g=>{const r=m.r,q=g.createLinearGradient(0,-r,0,r);q.addColorStop(0,'#f1f3ff');q.addColorStop(1,'#8f9be8');g.fillStyle=q;g.beginPath();g.arc(0,0,r,Math.PI,0);g.lineTo(r,r);for(let i=0;i<3;i++){const x0=r-i*r*2/3;g.lineTo(x0-r/3,r*.6);g.lineTo(x0-r*2/3,r)}g.closePath();g.fill();g.strokeStyle='#2b3160';g.lineWidth=1.5;g.stroke();g.fillStyle='#1a1e3c';g.beginPath();g.arc(-r*.35,-r*.12,r*.22,0,7);g.arc(r*.35,-r*.12,r*.22,0,7);g.fill();g.beginPath();g.ellipse(0,r*.35,r*.14,r*.2,0,0,7);g.fill()}),m.x,m.y+Math.sin(t*5+m.x*.1)*2);
@@ -1212,7 +1483,7 @@ function hud(){
   const bs=G.en.filter(e=>e.type==='boss'&&!e.dead);$('bossWrap').style.display=bs.length?'block':'none';
   if(bs.length){$('bossFill').style.transform='scaleX('+clamp(bs.reduce((a,b)=>a+b.hp,0)/bs.reduce((a,b)=>a+b.max,0),0,1).toFixed(3)+')';put('bossTxt',bs.map(b=>BOSSES[b.bk].name).join(' and '))}
   let c='';if(G.k==='tech')c+='<span class="chip good">⚙️ '+G.scrap+'</span>';if(G.k==='necro')c+='<span class="chip">👻 '+G.min.filter(m=>!m.temp).length+'/'+G.s.maxMin+'</span>';
-  if(G.twist)c+='<span class="chip">'+TWISTS[G.twist].icon+' '+TWISTS[G.twist].name+'</span>';if(G.rage>0)c+='<span class="chip hot">🔥 '+Math.ceil(G.rage)+'s</span>';
+  if(G.day)c+='<span class="chip">📅 '+rule().icon+' '+rule().name+'</span>';if(G.chill>0)c+='<span class="chip">❄️ chilled</span>';if(G.twist)c+='<span class="chip">'+TWISTS[G.twist].icon+' '+TWISTS[G.twist].name+'</span>';if(G.rage>0)c+='<span class="chip hot">🔥 '+Math.ceil(G.rage)+'s</span>';
   if(G.combo>=10)c+='<span class="chip combo">×'+comboMult().toFixed(1)+' combo · '+G.combo+'</span>';put('chips',c,true);
   const a=$('abil'),ready=G.abilT<=0;a.classList.toggle('ready',ready);a.style.setProperty('--p',(ready?100:100*(1-G.abilT/G.abilMax)).toFixed(0));
   put('abIc',ready?G.L.icon:String(Math.ceil(G.abilT)));put('abNm',G.L.ability);

@@ -20,6 +20,10 @@ Every fifth wave brings a boss, and beating it earns a ★ boss reward, which ca
 
 Your run is saved between waves, so you can close the game and continue later. The wave you were on starts again.
 
+## Hold the seal
+
+The ring in the middle of the arena is the seal. Stand on it and it charges; step off and the charge stays. When it is full it erupts: enemies near it lose half their health, enemy shots vanish, and you heal 8%.
+
 ## Loadouts
 
 | | Loadout | Plays like | Ability |
@@ -29,6 +33,31 @@ Your run is saved between waves, so you can close the game and continue later. T
 | 🛠️ | **Tech Tree** | Starts weak and spends scrap on drones, sentries, shields and mines. | Overclock |
 | ⚡ | **Super Powers** | Chain lightning, a fire aura, telekinesis and healing. | Time Freeze |
 | 💀 | **Necromancer** | Fallen enemies rise as ghosts that fight for you and draw enemies off you. Grow the horde. | Grave Call |
+
+## Fusions
+
+Some pairs of upgrades fuse. A ⚗️ on a card names its partner; own both and the fused card is in your next deal. Each can be taken once per run.
+
+| Loadout | Fusion | Made from | What it does |
+|---|---|---|---|
+| 🔫 | Shatter Rounds | Piercing Rounds + Ricochet | Bullets break into two splinters on the first hit |
+| 🔫 | Gatling | Hair Trigger + Hot Lead | Keep firing to speed up, to twice as fast |
+| 🗡️ | Cyclone | Wide Arc + Sword Wave | Each swing throws three waves |
+| 🗡️ | Blood Fury | Vampire Edge + Heavy Edge | Double sword damage below half health |
+| 🛠️ | Rocket Hive | Laser Swarm + Rocket Sentries | Drone shots explode |
+| 🛠️ | Mine Aegis | Shock Shield + Minefield | A blocked hit throws out six mines |
+| ⚡ | Deep Freeze | Frost Bolts + Longer Chains | Chilled enemies burst when they die |
+| ⚡ | Living Sun | Fire Aura + High Voltage | A bigger, hotter aura |
+| 💀 | Undying | Bone Armour + Restless Dead | A minion gets back up the first time it falls |
+| 💀 | Reaper | Grave Strength + Soul Bolt | Your bolt goes through 3 enemies, and its kills always rise |
+
+## Daily run
+
+One set run a day: the date picks the loadout, a special rule, the waves and the cards, so everyone who plays that day faces the same thing. Try as often as you like. Your best counts, and a streak tracks days in a row. Nothing is sent anywhere; the share button gives you a line of text to send yourself.
+
+## The Forge and medals
+
+Every run earns embers for the waves you clear. Spend them in the Forge on small lasting perks, such as a little more health or a fourth card to choose from, and take them all back whenever you like. Fifteen medals pay extra embers. Perks are off in the daily run.
 
 ## Scoring
 
@@ -49,18 +78,35 @@ Your run is saved between waves, so you can close the game and continue later. T
 | 6 | Splitter | Breaks into two fast shards when killed. |
 | 7 | Bomber | Stops beside you and blows up. Kill it first and the blast hits the enemies around it instead. |
 | 9 | Healer | Hangs back and heals the enemies near it. Kill it first. |
+| 11 | Bulwark | Its shield stops most of a hit from the front, and turns slowly. Circle round it. |
+| 13 | Phantom | Fades out for a moment. Faded, it cannot be hit and cannot hurt you. |
+| 16 | Drummer | Hangs back and makes the enemies near it faster. Kill it first. |
 
 Each new enemy is named on screen the first time you meet it, and the Guide on the menu shows them all. A gold ring marks an elite: tougher, and worth triple.
 
 ## Bosses
 
-They take turns, and each speeds up below half health.
+They take turns, and each speeds up below half health. Once you have passed wave 15, each run starts at a different boss.
 
 | Boss | What it does |
 |---|---|
 | The Warden | Fires rings of shots. |
 | The Ram | Lines up, then charges. Step out of the red lane. |
 | The Broodmother | Spits fans of shots and hatches shards. |
+| The Lantern | Sweeps beams of light. Walk round with them. |
+| The Hollow King | Vanishes, reappears where the ring shows, and spins out a spiral of shots. |
+
+## Arenas
+
+The arena changes every five waves, and after the Keep the floor joins in. Every hazard is marked first, and enemies suffer it too.
+
+| Arena | Hazard |
+|---|---|
+| The Keep | None |
+| Ember Fields | Vents that blow |
+| Frost Hollow | Ice bursts that slow |
+| Blight Marsh | Spore clouds that linger |
+| The Void | Wells that drag everything in, then burst |
 
 ## Wave twists
 
@@ -74,10 +120,11 @@ From wave 4, about half of the ordinary waves have a twist. The upgrade screen t
 | Blitz | Everything moves 20% faster |
 | Powder keg | Mostly bombers |
 | Gold hunt | Many gold elites and more pickups |
+| Nightfall | You only see what is close to you |
 
 ## Pickups
 
-Fallen enemies sometimes drop one, and bosses always do. ❤️ heals 20%, 🔥 doubles your damage for 6 seconds, and 🔋 refills your ability.
+Fallen enemies sometimes drop one, and bosses always do. Any left on the floor when a wave ends are yours. ❤️ heals 20%, 🔥 doubles your damage for 6 seconds, and 🔋 refills your ability.
 
 ## Settings
 
@@ -85,7 +132,7 @@ Open Settings from the menu or the pause screen: sound and vibration, music (off
 
 ## Endless mode
 
-Enemies keep getting tougher, and from wave 10 their health compounds every wave. Once a loadout's own upgrades run low, **Overdrive** (×1.15 to all damage, stackable forever) appears on the upgrade screen. On the Tech Tree it opens at wave 25. With it, a good build can keep going indefinitely.
+Enemies keep getting tougher, and from wave 10 their health compounds every wave. Once a loadout's own upgrades run low, **Overdrive** (×1.15 to all damage, stackable forever) appears on the upgrade screen. On the Tech Tree it opens at wave 25. Even so, enemies get ahead in the end.
 
 ## Install and play offline
 
