@@ -278,6 +278,69 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
   await ctx.close();
 }
 
+// The siege: the Besieger's three phases and armour, the win, crowns and ranks, and the run carrying on afterwards.
+{
+  const { p, ctx, errors } = await page();
+  const r = await p.evaluate(() => {
+    const out = {}, step = n => { for (let i = 0; i < n; i++) update(1 / 60); };
+    const siege = (k, rank) => { save.siege[k] = rank; save.rank[k] = rank; newGame(k); if (G.state !== 'play') startWave(); G.wave = 29; G.next = null; startWave(); G.p.hp = G.s.maxHp = 1e9; G.atkT = 1e9; G.introQ = []; return G.en.find(e => e.bk === FINAL); };
+    const b = siege('gun', 0); out.alone = G.en.length === 1 && b.ph === 0;
+    step(1); hurt(b, 1e12, 'gun'); out.armour = b.hp > b.max * .9 && b.ph === 0;
+    const strike = () => { b.fade = 0; b.plate = b.max; hurt(b, 1e12, 'gun'); };
+    strike(); out.gate = b.ph === 1 && Math.abs(b.hp / b.max - 2 / 3) < .001 && b.fade > 0; const held = b.hp; hurt(b, 1e12, 'gun'); out.guard = b.hp === held;
+    // each phase uses every move it has, and draws without error
+    const used = [new Set(), new Set(), new Set()];
+    for (const ph of [0, 1, 2]) { b.ph = ph; b.fade = 0; b.in = true; for (let i = 0; i < 60 * 25; i++) { G.p.inv = 1; const eb = G.eb.length; update(1 / 60); if (b.charge > 0) used[ph].add('ram'); if (b.beam > 0) used[ph].add('beam'); if (b.spir > 0) used[ph].add('spiral'); if (G.eb.length > eb + 5) used[ph].add('shots'); if (i % 60 === 0) { draw(); hud(); } } }
+    out.moves = used[0].has('ram') && used[0].has('shots') && used[1].has('beam') && used[2].has('ram') && used[2].has('spiral') && used[2].has('beam');
+    b.ph = 1; b.hp = b.max * .4; strike(); out.last = b.ph === 2; for (let i = 0; i < 5; i++) spawnEnemy('brute'); G.toSpawn = 50; strike(); step(1);
+    out.won = G.won && G.state === 'between' && !G.en.length && save.siege.gun === 1 && G.p.hp > 0;
+    afterWave(); out.screen = G.state === 'won' && save.run.stage === 'won';
+    return out;
+  });
+  await p.reload();
+  Object.assign(r, await p.evaluate(() => {
+    const out = {}; document.getElementById('mCont').click(); out.kept = G.state === 'won' && G.won;
+    document.getElementById('wGo').click(); out.goOn = G.state === 'legend'; G.wave = 34; startWave(); out.pair = G.wave === 35 && G.en.length === 2 && G.en.every(e => e.bk < CYCLE); G.p.hp = 0; gameOver(); out.late = /won the siege, then fell on wave 35/.test(document.getElementById('over').textContent);
+    // finishing there scores the run as a win; a chosen rank bites and pays; a rank not yet open cannot be used
+    save.sigs.gun = ['none']; newGame('gun'); G.wave = 30; G.won = true; G.score = 1000; G.state = 'between'; afterWave(); document.getElementById('wEnd').click(); out.finish = save.scores.some(s => s.won && s.wave === 30 && s.score === 1000);
+    save.siege.gun = 1; save.rank.gun = 5; newGame('gun'); out.shut = G.rank === 1;
+    const hp = hpScale(5); G.rank = 0; out.harder = Math.abs(hp / hpScale(5) - 1.25) < .001; G.rank = 2; G.wave = 4; G.score = 1000; G.state = 'play'; gameOver(); out.pays = save.scores.some(s => s.rank === 2 && s.score === 1300);
+    save.siege.gun = 5; save.rank.gun = 5; newGame('gun'); G.wave = 29; startWave(); out.brings = G.en.length === 2;
+    today = () => { for (let i = 1; ; i++) { const s = dayStr(new Date(2027, 0, i)); if (dailyOf(s).k === 'gun') return s; } };
+    const c = save.siege.gun; newDaily(); out.dailyRank = G.rank === 0; G.wave = 29; startWave(); G.en[0].ph = 2; G.en[0].plate = 1e12; hurt(G.en[0], 1e12, 'gun'); update(1 / 60); afterWave(); document.getElementById('wEnd').click(); out.daily = save.daily[today()].won && save.siege.gun === c;
+    const wide = id => { const el = document.getElementById(id); return !el.classList.contains('on') || el.scrollWidth > el.clientWidth; };
+    renderSiege(); out.fits = !wide('siege'); newGame('sword'); G.wave = 30; G.won = true; G.state = 'between'; openWon(); out.fits2 = !wide('pick');
+    return out;
+  }));
+  console.log(`siege  ${JSON.stringify(r)}`);
+  for (const k in r) if (r[k] !== true) failures.push(`siege: ${k}`);
+  if (errors.length) failures.push(`siege: page error: ${errors[0]}`);
+  await ctx.close();
+}
+
+// A backup code brings everything back in an empty browser, and a damaged or doctored one changes nothing.
+{
+  const { p, ctx, errors } = await page();
+  const a = await p.evaluate(async () => {
+    save.scores = Array.from({ length: 60 }, (_, i) => ({ id: i, name: 'Zoë', k: ORDER[i % 5], score: 1000 + i, wave: 9, build: 'Twin Barrels ×2, ⚗️ Gatling', kills: 5, oaths: 1, won: i > 50, rank: 1, date: '2026-12-26' }));
+    Object.assign(save, { embers: 321, siege: { gun: 3 }, rank: { gun: 2 }, forge: { heart: 2 }, medals: { boss: 1 }, name: 'Zoë', sigs: { gun: ['twin+hot'] }, daily: { '2026-12-26': { k: 'gun', rule: 1, score: 5, wave: 3, tries: 1, won: true } } });
+    save.st.best = { gun: 41 }; persist(); return { code: await packSave(), same: JSON.stringify(cleanSave(save)) };
+  });
+  const two = await page();
+  const load = async t => { await two.p.evaluate(() => renderBackup(renderMenu)); await two.p.fill('#bkIn', t); await two.p.click('#bkLoad'); await two.p.waitForFunction(() => document.getElementById('bkMsg').style.display === 'block'); return two.p.textContent('#bkMsg'); };
+  const r = { short: /missing or changed/.test(await load(a.code.slice(0, 60) + a.code.slice(70))), junk: /not a Holdfast/.test(await load('hello')), untouched: await two.p.evaluate(() => save.scores.length === 0 && document.getElementById('bkLoad').textContent === 'Check the code') };
+  r.told = /60 scores, 321 embers, 1 medals and 3 crowns/.test(await load(a.code.replace(/(.{50})/g, '$1\n')));
+  r.fits = await two.p.evaluate(() => { const el = document.getElementById('backup'); return el.scrollWidth <= el.clientWidth; });
+  await Promise.all([two.p.waitForNavigation(), two.p.click('#bkLoad')]);
+  r.back = await two.p.evaluate(() => JSON.stringify(cleanSave(save))) === a.same;
+  // hostile fields come out as plain numbers and known names only
+  r.clean = await two.p.evaluate(() => { const c = cleanSave({ scores: [{ k: 'gun', score: '<img>', wave: '<b>', name: 7 }, { k: 'nope' }, null], daily: { x: { k: 'gun', rule: 0 }, '2026-01-01': { k: 'zzz', rule: 0 } }, forge: { heart: 999, evil: 1 }, siege: 'x', set: null, sigs: { gun: [1] } }); return c.scores.length === 1 && c.scores[0].score === 0 && c.scores[0].wave === 0 && !Object.keys(c.daily).length && c.forge.heart === 5 && !c.forge.evil && !JSON.stringify(c).includes('<'); });
+  console.log(`backup ${JSON.stringify(r)}`);
+  for (const k in r) if (r[k] !== true) failures.push(`backup: ${k}`);
+  for (const e of errors.concat(two.errors)) failures.push(`backup: page error: ${e}`);
+  await ctx.close(); await two.ctx.close();
+}
+
 // The sidestep button works with a second thumb while the first one steers, and sits clear of the ability button.
 {
   const { p, ctx, errors } = await page();

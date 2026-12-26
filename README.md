@@ -17,9 +17,24 @@ Drag anywhere to move; on a keyboard use WASD or the arrow keys. Attacks fire on
 
 Clear a wave and you pick an upgrade. Each card shows the exact numbers it changes, and you can deal new cards twice a run, plus once more for every boss you beat. On a keyboard, 1 to 4 picks a card and R deals again.
 
-Every fifth wave brings a boss, and beating it earns a ★ boss reward, which can be taken once per run. From wave 20 the bosses come in pairs. The arena changes after each boss wave.
+Every fifth wave brings a boss, and beating it earns a ★ boss reward, which can be taken once per run. From wave 20 the bosses come in pairs, until wave 30, when the last one comes alone. The arena changes after each boss wave.
 
 Your run is saved between waves, so you can close the game and continue later. The wave you were on starts again.
+
+## The siege
+
+On wave 30 the **Besieger** comes, in three phases, using the tricks of every boss before it. Its armour means no phase can be rushed. Beat it and you win the run: finish there with a 👑 crown for that loadout, or carry on for score.
+
+Each win opens the next of six ranks for that loadout, chosen under Siege on the menu. Ranks add up, and each one pays 15% more score and embers. Ranks are off in the daily run.
+
+| Rank | Adds |
+|---|---|
+| 1 | The siege as it comes |
+| 2 | Enemies have 25% more health |
+| 3 | Enemies hit 40% harder |
+| 4 | Enemies move 15% faster |
+| 5 | You heal 10% between waves, not 25% |
+| 6 | The Besieger brings another boss with it |
 
 ## Sidestep
 
@@ -70,7 +85,7 @@ One set run a day: the date picks the loadout, a special rule, the waves and the
 
 ## The Forge and medals
 
-Every run earns embers for the waves you clear. Spend them in the Forge on small lasting perks, such as a little more health or a fourth card to choose from, and take them all back whenever you like. Nineteen medals pay extra embers. Perks are off in the daily run.
+Every run earns embers for the waves you clear. Spend them in the Forge on small lasting perks, such as a little more health or a fourth card to choose from, and take them all back whenever you like. Twenty-two medals pay extra embers. Perks are off in the daily run.
 
 ## Oaths
 
@@ -147,6 +162,10 @@ Fallen enemies sometimes drop one, and bosses always do. Any left on the floor w
 ## Settings
 
 Open Settings from the menu or the pause screen: sound and vibration, music (off to begin with), how far the view is zoomed out, which side the ability button is on, damage numbers, and **Calm** effects, which turns off shake, slow motion and flashes. Calm starts on if your device asks for reduced motion. All sound is generated in the browser, so there is nothing extra to download.
+
+## Backing up
+
+Scores, embers, medals and crowns live only in your browser. **Back up or restore**, in Settings, gives you one line of text to keep somewhere safe, and takes it back on this phone or another. A run in progress is not included.
 
 ## Endless mode
 

@@ -26,6 +26,8 @@ const shots = {
   oaths: `save.st.best.gun=14;save.oaths=['frail','swift'];renderOaths()`, menu2: `save.st.best.gun=14;save.oaths=['frail','swift'];save.embers=134;newGame('gun');G.wave=6;G.state='between';openPick();G=null;renderMenu()`,
   tree: `newGame('tech');G.wave=6;G.scrap=40;G.picks={p2:1,d1:1};G.state='between';openTree();document.querySelector('[data-n=d2]').click()`,
   over: `newGame('sword');G.wave=12;G.score=23110;G.kills=311;G.best=64;G.untouched=3;G.picks={long:3,wide:2,leech:1};gameOver()`,
+  'play-siege': fight('gun', 30, 9).replace('G.s.mult=16', 'G.s.mult=3'), siege: `menuK='sword';save.siege={sword:2,gun:1};save.rank={sword:1};renderSiege()`, backup: `renderBackup(renderMenu)`,
+  won: `newGame('sword');G.wave=30;G.won=true;G.score=184220;G.kills=1310;G.best=140;G.untouched=6;G.closeN=22;G.picks={long:3,wide:2,leech:1,Fcycl:1};G.state='between';openWon()`,
   'play-gun': fight('gun', 9, 9), 'play-hunt': fight('gun', 9, 4).replace('G.next=null', "G.next='hunt';G.reward='relic'").replace('G.s.mult=5.5', 'G.s.mult=1'), 'play-boss': fight('gun', 5, 6).replace('G.s.mult=3.5', 'G.s.mult=.5'), 'play-ram': fight('sword', 10, 5.4).replace('G.s.mult=6', 'G.s.mult=1'), 'play-sword': fight('sword', 13, 8),
   'play-tech': fight('tech', 10, 7), 'play-powers': fight('powers', 18, 7), 'play-necro': fight('necro', 24, 8),
 };

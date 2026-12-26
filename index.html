@@ -120,7 +120,8 @@
   .seg button{flex:1;min-height:42px;border:0;border-radius:9px;background:none;color:var(--dim);font-size:14px;font-weight:700;padding:2px}
   .seg button.on{background:var(--accent);color:#1a1405}
   .foe{display:grid;grid-template-columns:60px 1fr;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}.foe canvas{width:60px;height:60px}.foe b{color:var(--ink);font-size:16px}
-  input{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0f141d;color:var(--ink);font:inherit;font-size:16px}
+  input,textarea{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:#0f141d;color:var(--ink);font:inherit;font-size:16px}
+  textarea{font:12px/1.4 ui-monospace,monospace;resize:none;word-break:break-all}#bkIn{font-size:16px}
   label{font-size:13px;color:var(--dim);margin-top:12px;display:block}
   .dmg{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px;color:var(--dim)}.dmg i{display:block;height:9px;border-radius:4px;background:var(--accent)}.dmg b{color:var(--ink);font-variant-numeric:tabular-nums}
   .perk{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--dim)}.perk .ic{font-size:26px;text-align:center}.perk b{color:var(--ink);font-size:16px}.perk .pips{max-width:120px;margin-top:6px}
@@ -160,6 +161,8 @@
 <div class="screen" id="daily"></div>
 <div class="screen" id="forge"></div>
 <div class="screen" id="oaths"></div>
+<div class="screen" id="siege"></div>
+<div class="screen" id="backup"></div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -191,6 +194,7 @@ save.scores=save.scores||[];save.sigs=save.sigs||{};save.name=save.name||'';
 function persist(){try{localStorage.setItem(STORE,JSON.stringify(save))}catch(e){}}
 save.seenE=save.seenE||{};
 save.daily=save.daily||{};
+save.siege=save.siege||{};save.rank=save.rank||{}; // siege: how many ranks each loadout has won. rank: the one picked for the next run
 save.oaths=Array.isArray(save.oaths)?save.oaths:[];
 // Lifetime record, embers and the Forge arrived together. Older saves are credited for the best run of each loadout.
 if(!save.st){
@@ -263,7 +267,7 @@ function baseStats(k){
   if(k==='tech')Object.assign(s,{rate:.42,dmg:7,pierce:0,drones:0,droneDmg:6,laser:false,sentries:0,rockets:false,shield:0,shieldCd:7,shock:false,mines:0,cluster:false,sentDmg:1,mineDmg:1,scrapChance:.6,waveScrap:0});
   if(k==='powers')Object.assign(s,{zap:.65,dmg:15,jumps:3,regen:1,aura:0,frost:false,push:false});
   // Necromancer: a weak soul bolt of your own; most of the damage comes from minions raised from kills.
-  if(k==='necro')Object.assign(s,{rate:.45,dmg:11,maxMin:5,raise:.45,mDmg:12,mHp:60,mSpd:1,mRate:.45,corpse:false,siphon:0,minR:1});
+  if(k==='necro')Object.assign(s,{rate:.45,dmg:11,maxMin:6,raise:.5,mDmg:15,mHp:80,mSpd:1,mRate:.45,corpse:false,siphon:0,minR:1});
   return s;
 }
 const plate={id:'plate',name:'Armour Plate',desc:'+25 max health',max:4,a:s=>{s.maxHp+=25;G.p.hp+=25}};
@@ -463,6 +467,7 @@ const IDEAS=[
   'Deep Roots and Sealstone together: stand on the seal and make them come to you.',
   'Take the hard road early, while the waves are small, and carry the relic for the whole run.',
   'Last Candle and Second Wind: how long can you live on the edge?',
+  'Keep your ability for the Besieger’s last phase: that is when it uses everything.',
 ];
 
 // ---------- settings ----------
@@ -503,7 +508,7 @@ const CHAMPS={
 function spawnChampion(){
   const ks=Object.keys(CHAMPS),ts=['brute','splitter','runner','grunt'];
   const k=ks[Math.floor(R()*ks.length)],ty=ts[Math.floor(R()*ts.length)];spawnEnemy(ty);const e=G.en[G.en.length-1];
-  Object.assign(e,{champ:k,elite:true,r:Math.max(22,ET[ty].r*1.5),hp:240*hpScale(G.wave),dmg:16*waveDmg(),pts:250,scrap:10,spd:(k==='swift'?115:58)*(1+Math.min(.9,G.wave*.02)),q:4,callT:3});e.max=e.hp;return e;
+  Object.assign(e,{champ:k,elite:true,r:Math.max(22,ET[ty].r*1.5),hp:240*hpScale(G.wave),dmg:16*waveDmg(),pts:250,scrap:10,spd:(k==='swift'?115:58)*(G.rank>=3?1.15:1)*(1+Math.min(.9,G.wave*.02)),q:4,callT:3});e.max=e.hp;return e;
 }
 function champAct(e,dt){
   if(e.champ==='bursting'){const q=Math.ceil(e.hp/e.max*4);if(q<e.q){e.q=q;for(let i=0;i<10;i++)shootE(e,i*Math.PI/5+G.t,140)}}
@@ -538,12 +543,37 @@ const BOSSES=[
   {name:'The Broodmother',color:'#a855f7',desc:'Spits fans of shots and hatches shards'},
   {name:'The Lantern',color:'#ffe14d',desc:'Sweeps beams of light. Walk round with them'},
   {name:'The Hollow King',color:'#6ee7d8',desc:'Vanishes, then spins out a spiral of shots'},
+  {name:'The Besieger',color:'#9fb4ff',desc:'Comes on wave 30, in three phases, with the tricks of every boss before it'},
 ];
+// ---------- the siege ----------
+// Wave 30 is the end of a run: one last boss. Beat it and you have won, and can stop there or carry on for score.
+// CYCLE: the bosses that take turns; the Besieger is not one of them.
+const CYCLE=5,FINAL=5,SIEGE_WAVE=30,SIEGE_MOVES=[[1,0],[3,2],[4,1,0,3]];
+// Each win opens the next rank for that loadout. Ranks add up: rank 4 has the troubles of 2, 3 and 4.
+const RANKS=['The siege as it comes','Enemies have 25% more health','Enemies hit 40% harder','Enemies move 15% faster','You heal 10% between waves, not 25%','The Besieger brings another boss with it'];
+const RANK_PAY=.15,rankOpen=k=>Math.min(save.siege[k]||0,RANKS.length-1),rankOf=k=>clamp(save.rank[k]||0,0,rankOpen(k));
+// Its armour: damage beyond a steady rate glances off, so the fight lasts about as long for a gun as for a sword.
+const SIEGE_HP=3,PLATE_SECS=45,SIEGE_PACE=2;
+const siegeOn=()=>G.wave===SIEGE_WAVE;
+function nextPhase(e){
+  e.ph++;e.fade=1.4;e.charge=e.wind=e.beamW=e.beam=e.tpW=e.spir=0;e.shootT=.8;e.mv=0;G.eb=[];G.toSpawn+=20;
+  ring(e.x,e.y,160,'#fff');ring(e.x,e.y,110,BOSSES[FINAL].color);addDrop(e.x,e.y,'heart');if(!SET.calm)G.shake=.4;sfx('boss');buzz([60,40,60]);
+  banner(e.ph===1?'The walls shake':'The last push','The Besieger, phase '+(e.ph+1)+' of 3');
+}
+// The Besieger falls and everything it brought falls with it, so nothing left on the floor can take the win away.
+function siegeWon(){
+  G.won=true;G.toSpawn=0;G.spawnQ=[];G.eb=[];G.haz=[];G.p.inv=3;
+  for(const o of G.en)if(!o.dead){o.dead=true;burst(o.x,o.y,o.color,5)}
+  if(!G.day)save.siege[G.k]=Math.max(save.siege[G.k]||0,G.rank+1);
+  save.st.wins=(save.st.wins||0)+1;persist();
+}
 // In a pair, the second is two places on, so the two newest never arrive together. bossOff: where this run starts in the list.
-const bossKind=(w,i)=>(Math.max(1,Math.floor(w/5))-1+i*2+(G?G.bossOff:0))%BOSSES.length;
+const bossKind=(w,i)=>(Math.max(1,Math.floor(w/5))-1+i*2+(G?G.bossOff:0))%CYCLE;
 // Each boss speeds up below half health.
 function bossAct(e,dt,dx,dy,d){
-  const mad=e.hp<e.max/2;
+  const fin=e.bk===FINAL,mad=fin?e.ph===2:e.hp<e.max/2;
+  if(fin)e.plate=Math.min(e.max/PLATE_SECS*2,e.plate+e.max/PLATE_SECS*dt);
+  if(e.fade>0){e.fade-=dt;return} // the Besieger between phases: cannot be hit, does nothing
   if(mad&&!e.mad){e.mad=true;ring(e.x,e.y,90,'#ff5d73');floatTxt(e.x,e.y-e.r-14,'Enraged!','#ff8fa0');sfx('boss')}
   if(e.charge>0){e.charge-=dt;e.x+=e.cvx*dt;e.y+=e.cvy*dt;return}
   if(e.wind>0){e.wind-=dt;if(e.wind<=0){e.charge=.55;e.cvx=Math.cos(e.ca)*560;e.cvy=Math.sin(e.ca)*560;sfx('swing')}return}
@@ -553,17 +583,18 @@ function bossAct(e,dt,dx,dy,d){
     if(e.beam<=0)e.shootT=mad?1.4:2.4;return}
   if(e.tpW>0){e.tpW-=dt;if(e.tpW<=0){ring(e.x,e.y,60,'#6ee7d8');e.x=e.tx;e.y=e.ty;ring(e.x,e.y,70,'#6ee7d8');e.spir=mad?2.6:2;e.spT=.25;e.spA=rnd(0,6);sfx('abil')}return}
   if(e.spir>0){e.spir-=dt;e.spT-=dt;if(e.spT<=0){e.spT=.14;e.spA+=.27;const n=mad?4:3;for(let i=0;i<n;i++)shootE(e,e.spA+i*Math.PI*2/n,135)}if(e.spir<=0)e.shootT=mad?1.6:2.4;return}
-  e.shootT-=dt;if(e.shootT>0)return;
-  if(e.bk===3){if(!e.in){e.shootT=.3;return}e.beamW=1;e.bn=mad?3:2;e.bs=(Math.random()<.5?-1:1)*(mad?.7:.6);e.ba=Math.atan2(dy,dx)-Math.sign(e.bs)*.9;sfx('fuse');return}
-  if(e.bk===4){const p=G.p;for(let i=0;i<12;i++){e.tx=rnd(50,W-50);e.ty=rnd(Math.min(150,H/4),H-60);if(Math.hypot(e.tx-p.x,e.ty-p.y)>150)break}e.tpW=.8;sfx('fuse');return}
-  if(e.bk===1){if(!e.in){e.shootT=.3;return}e.wind=.85;e.ca=Math.atan2(dy,dx);e.shootT=mad?1.6:2.6;sfx('fuse');return}
-  if(e.bk===2){e.shootT=mad?3:4;const n=mad?7:5,a=Math.atan2(dy,dx);for(let i=0;i<n;i++)shootE(e,a+(i-(n-1)/2)*.2,170);
+  e.shootT-=dt*(fin?SIEGE_PACE:1);if(e.shootT>0)return;
+  const bk=fin?SIEGE_MOVES[e.ph][e.mv++%SIEGE_MOVES[e.ph].length]:e.bk;
+  if(bk===3){if(!e.in){e.shootT=.3;return}e.beamW=1;e.bn=mad?3:2;e.bs=(Math.random()<.5?-1:1)*(mad?.7:.6);e.ba=Math.atan2(dy,dx)-Math.sign(e.bs)*.9;sfx('fuse');return}
+  if(bk===4){const p=G.p;for(let i=0;i<12;i++){e.tx=rnd(50,W-50);e.ty=rnd(Math.min(150,H/4),H-60);if(Math.hypot(e.tx-p.x,e.ty-p.y)>150)break}e.tpW=.8;sfx('fuse');return}
+  if(bk===1){if(!e.in){e.shootT=.3;return}e.wind=.85;e.ca=Math.atan2(dy,dx);e.shootT=mad?1.6:2.6;sfx('fuse');return}
+  if(bk===2){e.shootT=mad?3:4;const n=mad?7:5,a=Math.atan2(dy,dx);for(let i=0;i<n;i++)shootE(e,a+(i-(n-1)/2)*.2,170);
     if(G.en.length<45)for(let i=0;i<3;i++)G.spawnQ.push(['shard',e.x,e.y]);return}
   e.shootT=mad?2.3:3.2;const n=mad?16:12;for(let i=0;i<n;i++)shootE(e,i*Math.PI*2/n+G.t,150);
 }
 
 // How much harder everything hits. Compounds after wave 20: dodging alone used to carry a gun or tech run on for ever.
-const waveDmg=()=>(1+.02*(G.wave-1))*(G.wave>20?Math.pow(1.07,G.wave-20):1);
+const waveDmg=()=>(G.rank>=2?1.4:1)*(1+.02*(G.wave-1))*(G.wave>20?Math.pow(1.07,G.wave-20):1);
 // ---------- the seal ----------
 // The ring in the middle of the arena. Standing on it charges it; full, it erupts. It takes a share of each enemy's
 // health rather than a fixed amount, so it matters as much on wave 30 as on wave 3 and never clears a wave by itself.
@@ -619,7 +650,7 @@ const RULES=[
 const dayStr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 let today=()=>dayStr(new Date());
 function dailyOf(day){let h=2166136261;for(const c of 'holdfast'+day)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;const r=seeded(h),k=ORDER[Math.floor(r()*ORDER.length)],q=RULES.filter(u=>k!=='tech'||!u.cards); // the Tech Tree deals no cards
-  return {seed:h%1e9,k,rule:RULES.indexOf(q[Math.floor(r()*q.length)]),off:Math.floor(r()*BOSSES.length)}}
+  return {seed:h%1e9,k,rule:RULES.indexOf(q[Math.floor(r()*q.length)]),off:Math.floor(r()*CYCLE)}}
 const rule=()=>G&&G.day?RULES[G.rule]:{};
 function streak(){const d=new Date();if(!save.daily[dayStr(d)])d.setDate(d.getDate()-1);let n=0;while(save.daily[dayStr(d)]){n++;d.setDate(d.getDate()-1)}return n}
 
@@ -637,7 +668,7 @@ const FORGE=[
 ];
 const forged=id=>G&&G.day?0:save.forge[id]||0;
 const forgeCost=f=>f.cost+(f.step||0)*(save.forge[f.id]||0);
-const embersFor=()=>{const c=G.wave-1;return c<1?0:Math.round((c*1.5+G.bossKills*4+G.untouched)*(1+oathPay(G.oaths)))+G.emberX};
+const embersFor=()=>{const c=G.wave-1;return c<1?0:Math.round((c*1.5+G.bossKills*4+G.untouched)*(1+oathPay(G.oaths)+G.rank*RANK_PAY))+G.emberX+(G.won?40:0)};
 const bestEver=()=>Math.max(0,...Object.values(save.st.best),G?G.wave:0);
 const MEDALS=[
   {id:'boss',icon:'👹',name:'Giant killer',desc:'Beat a boss',e:10,ok:()=>Object.keys(save.st.bosses).length>0},
@@ -650,7 +681,7 @@ const MEDALS=[
   {id:'fuse',icon:'⚗️',name:'Alchemist',desc:'Take a fusion',e:15,ok:()=>G&&Object.keys(G.picks).some(k=>k[0]==='F')},
   {id:'quiet',icon:'🤐',name:'Bare minimum',desc:'Clear wave 10 without using your ability',e:20,ok:()=>G&&!G.abilUsed&&(G.wave>10||G.wave===10&&G.state==='between')},
   {id:'all5',icon:'🎭',name:'Jack of all trades',desc:'Reach wave 10 with every loadout',e:30,ok:()=>ORDER.every(k=>(save.st.best[k]||0)>=10)},
-  {id:'kings',icon:'👑',name:'Crown collector',desc:'Beat all five bosses, over any number of runs',e:30,ok:()=>Object.keys(save.st.bosses).length>=BOSSES.length},
+  {id:'kings',icon:'👑',name:'Crown collector',desc:'Beat all five bosses, over any number of runs',e:30,ok:()=>Object.keys(save.st.bosses).filter(b=>b<CYCLE).length>=CYCLE},
   {id:'twist',icon:'🌪️',name:'Weatherproof',desc:'Clear every kind of wave twist, over any number of runs',e:25,ok:()=>Object.keys(TWISTS).every(k=>save.st.twists[k])},
   {id:'kills',icon:'💯',name:'Exterminator',desc:'Kill 5,000 enemies in all',e:25,ok:()=>save.st.kills>=5000},
   {id:'day',icon:'📅',name:'Today only',desc:'Finish a daily run',e:10,ok:()=>Object.keys(save.daily).length>0},
@@ -659,6 +690,9 @@ const MEDALS=[
   {id:'road',icon:'🛤️',name:'The hard way',desc:'Clear 5 chosen twists in one run',e:20,ok:()=>G&&G.roadN>=5},
   {id:'relic',icon:'🏺',name:'Collector',desc:'Hold 4 relics at once',e:20,ok:()=>G&&RELICS.filter(u=>G.picks[u.id]).length>=4},
   {id:'oath',icon:'⛓️',name:'Oathkeeper',desc:'Reach wave 10 with three oaths sworn',e:30,ok:()=>G&&G.oaths.length>=3&&G.wave>=10},
+  {id:'siege',icon:'🏰',name:'Siegebreaker',desc:'Beat the Besieger on wave '+SIEGE_WAVE,e:50,ok:()=>(save.st.wins||0)>0},
+  {id:'crowns',icon:'👑',name:'Five crowns',desc:'Win the siege with every loadout',e:80,ok:()=>ORDER.every(k=>save.siege[k]>0)},
+  {id:'rank',icon:'🗻',name:'Never moved',desc:'Win the siege at the highest rank',e:100,ok:()=>ORDER.some(k=>save.siege[k]>=RANKS.length)},
 ];
 // Oaths: chosen on the menu, each makes a run harder and pays more score and embers. Never on in a daily run.
 const OATHS=[
@@ -723,7 +757,7 @@ setInterval(()=>{
 
 // ---------- input ----------
 const keys={};
-addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();keys[k]=true;
+addEventListener('keydown',e=>{if(e.target&&/^(INPUT|TEXTAREA)$/.test(e.target.tagName))return;const k=e.key.toLowerCase();keys[k]=true;
   if(e.key===' '&&G&&G.state==='play'&&!G.paused){e.preventDefault();useAbility()}
   if(e.key==='Shift'&&!e.repeat)sidestep();
   if(e.key==='Escape')togglePause();
@@ -757,18 +791,18 @@ function makeGame(k){
     picks:{},scrap:k==='tech'?15:0,revived:false,metT:5,paused:false,state:'play',bonusPts:0,spawnQ:[],introQ:[],introT:-9,waveT:0,
     drops:[],rage:0,aim:-Math.PI/2,recoil:0,slowmo:0,next:null,twist:null,rerolls:2,bossKills:0,best:0,saved:false,
     seal:0,sealN:0,onSeal:false,haz:[],hazT:4,chill:0,spin:0,dmgBy:{},killer:'',abilUsed:0,day:null,rule:0,rng:null,bossOff:0,
-    stepT:0,stepMax:STEP_CD,roll:null,closeN:0,still:0,nova:0,ward:null,reward:null,road:0,roadN:0,due:false,extra:0,emberX:0,oaths:[]};
+    stepT:0,stepMax:STEP_CD,roll:null,closeN:0,still:0,nova:0,ward:null,reward:null,road:0,roadN:0,due:false,extra:0,emberX:0,oaths:[],rank:0,won:false};
   G.p.hp=G.s.maxHp;
 }
 function hideHud(){for(const id of['hud','abil','step'])$(id).style.display='none'}
 function enterRun(){hideScreens();$('hud').style.display='block';$('abil').style.display='block';$('step').style.display=oath('still')?'none':'block';$('abil').style.setProperty('--c',G.L.color)}
 function newGame(k){
-  makeGame(k);menuK=save.last=k;
+  makeGame(k);menuK=save.last=k;G.rank=rankOf(k);
   G.s.maxHp+=8*forged('heart');G.p.hp=G.s.maxHp;G.s.mult*=1+.04*forged('edge');
   if(bestEver()>=OATH_WAVE)G.oaths=OATHS.filter(o=>save.oaths.includes(o.id)).map(o=>o.id);if(oath('frail'))G.p.hp=G.s.maxHp=Math.round(G.s.maxHp*.67);
   G.rerolls+=forged('dice');if(forged('start'))G.scrap+=k==='tech'?12:0;
   // The bosses come in their listed order until you have met the first three, then each run starts somewhere else in the list.
-  if(bestEver()>15)G.bossOff=Math.floor(Math.random()*BOSSES.length);
+  if(bestEver()>15)G.bossOff=Math.floor(Math.random()*CYCLE);
   enterRun();
   if(k==='tech')openTree();else if(forged('start'))openPick();else startWave();
 }
@@ -778,11 +812,12 @@ function newDaily(){
 }
 function startWave(){
   G.wave++;reseed(G.wave);G.twist=G.next;G.next=null;const T=TWISTS[G.twist];
-  G.toSpawn=Math.round((6+G.wave*4)*(T?T.n:1)*(rule().n||1));G.haz=[];G.hazT=4;G.chill=0;introOnce('seal');G.spawnT=.6;G.hitThisWave=false;G.state='play';G.waveT=G.t;
+  G.toSpawn=Math.round((6+G.wave*4)*(siegeOn()?.45:1)*(T?T.n:1)*(rule().n||1));G.haz=[];G.hazT=4;G.chill=0;introOnce('seal');G.spawnT=.6;G.hitThisWave=false;G.state='play';G.waveT=G.t;
   hideScreens();fadeDecals();
   placeSentries();G.ward=null;G.roll=null;G.nova=0;if(G.wave>=2)introOnce('step');
   if(G.s.shield)G.shieldUp=true;
-  if(G.wave%5===0){const n=G.wave>=20?2:1;for(let i=0;i<n;i++)spawnEnemy('boss',null,bossKind(G.wave,i));sfx('boss');buzz([60,40,60]);
+  if(siegeOn()){spawnEnemy('boss',null,FINAL);Object.assign(G.en[0],{r:46,ph:0,mv:0,plate:0,pts:5000});G.en[0].hp=G.en[0].max*=SIEGE_HP;if(G.rank>=5)spawnEnemy('boss',null,bossKind(G.wave,0));sfx('boss');buzz([60,40,60,40,120]);banner('The Besieger','Wave 30. Beat it and you win')}
+  else if(G.wave%5===0){const n=G.wave>=20?2:1;for(let i=0;i<n;i++)spawnEnemy('boss',null,bossKind(G.wave,i));sfx('boss');buzz([60,40,60]);
     banner(n>1?'Two bosses':BOSSES[bossKind(G.wave,0)].name,n>1?'Wave '+G.wave:BOSSES[bossKind(G.wave,0)].desc)}
   else if(G.twist==='hunt'){const e=spawnChampion();if(e.champ==='warding')G.ward=e;banner('🐺 '+cap(foeName(e)),CHAMPS[e.champ].tip)}
   else if(T)banner(T.icon+' '+T.name,'Wave '+G.wave+' · '+T.desc);
@@ -795,7 +830,7 @@ function placeSentries(){
     G.sent.push({x:clamp(p.x+Math.cos(a)*R,m,W-m),y:clamp(p.y+Math.sin(a)*R,m,H-m),t:i*.15,a:0})}
 }
 // Linear until wave 10, then compounding, and a little steeper after 25 so that it outruns Overdrive and a run ends.
-function hpScale(w){return (1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)*(w>25?Math.pow(1.08,w-25):1)}
+function hpScale(w){return (G&&G.rank>=1?1.25:1)*(1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)*(w>25?Math.pow(1.08,w-25):1)}
 function spawnEnemy(type,at,bk){
   const T=ET[type],rr=at?Math.random:R,side=Math.floor(rr()*4),m=30;let x,y;
   if(INTRO[type])introOnce(type);
@@ -803,7 +838,7 @@ function spawnEnemy(type,at,bk){
   else{const q=rr();if(side===0){x=q*W;y=-m}else if(side===1){x=W+m;y=q*H}else if(side===2){x=q*W;y=H+m}else{x=-m;y=q*H}}
   let hp=T.hp*hpScale(G.wave);
   const elite=type!=='boss'&&type!=='shard'&&rr()<clamp((G.wave-11)*.025,0,.3)+((TWISTS[G.twist]||{}).elite||0)+(rule().elite||0)+(oath('crown')?.15:0),em=elite?2.5:1;hp*=em;
-  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02))*((TWISTS[G.twist]||{}).spd||1)*(rule().spd||1)*(oath('swift')?1.15:1),bk:bk||0,face:Math.atan2(G.p.y-y,G.p.x-x),fade:0,fadeT:rnd(1.6,3),haste:0,dmg:T.dmg*(elite?1.5:1)*waveDmg(),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
+  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02))*((TWISTS[G.twist]||{}).spd||1)*(rule().spd||1)*(oath('swift')?1.15:1)*(G.rank>=3?1.15:1),bk:bk||0,face:Math.atan2(G.p.y-y,G.p.x-x),fade:0,fadeT:rnd(1.6,3),haste:0,dmg:T.dmg*(elite?1.5:1)*waveDmg(),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
 }
 function pickType(){
   const w=G.wave,pool=[['grunt',10]],tb=(TWISTS[G.twist]||{}).bias;
@@ -838,7 +873,9 @@ function hurt(e,d,src,fx,fy){
   if(e.dead||e.fade>0)return;
   if(e.type==='bulwark'&&fx!==undefined&&Math.abs(wrapA(Math.atan2(fy-e.y,fx-e.x)-e.face))<1.05){d*=.3;if(G.fx.length<300)G.fx.push({k:'ring',x:e.x+Math.cos(e.face)*e.r,y:e.y+Math.sin(e.face)*e.r,r:9,c:'#dce8f5',t:.15,T:.15})}
   // d is tiny for the per-frame burn of Fire Aura: no crits or white flash for that
-  const crit=d>=3&&Math.random()<(G.s.crit||.08),v=d*G.s.mult*relicMult(e)*(G.s.slayer&&(e.elite||e.type==='boss')?G.s.slayer:1)*(G.rage>0?2:1)*(rule().out||1)*(crit?2:1);
+  let v;const crit=d>=3&&Math.random()<(G.s.crit||.08);v=d*G.s.mult*relicMult(e)*(G.s.slayer&&(e.elite||e.type==='boss')?G.s.slayer:1)*(G.rage>0?2:1)*(rule().out||1)*(crit?2:1);
+  if(e.bk===FINAL){v=Math.min(v,e.plate);e.plate-=v}
+  const gate=e.bk===FINAL&&e.ph<2?e.max*(2-e.ph)/3:0;if(gate&&e.hp-v<=gate){v=Math.max(0,e.hp-gate);G.dmgBy[src]=(G.dmgBy[src]||0)+v;e.hp=gate;dmgTxt(e,v,crit);nextPhase(e);return} // no build skips a phase
   G.dmgBy[src]=(G.dmgBy[src]||0)+Math.min(v,e.hp);e.hp-=v;if(d>=3)e.flash=.07;dmgTxt(e,v,crit);
   if(src==='sword'&&G.s.lifesteal)heal(G.s.lifesteal);
   if(e.hp<=0){if(src==='ability'&&G.dash&&G.s.mHunt)G.abilT=Math.max(.3,G.abilT-1);kill(e,src)}
@@ -850,6 +887,7 @@ function kill(e,src){
   const col=e.type==='boss'?BOSSES[e.bk].color:e.color;burst(e.x,e.y,col,e.type==='boss'?50:9);splat(e.x,e.y,col,e.r*1.5);dropFrom(e);
   if(!SET.nums||src==='ability'||e.elite||e.type==='boss')floatTxt(e.x,e.y-e.r,'+'+pts+(src==='ability'?' style!':''),src==='ability'?'#ffd166':'#fff');
   if(e.type==='boss'){G.shake=.5;if(!SET.calm)G.slowmo=.45;G.bossKills++;G.rerolls++;ring(e.x,e.y,150,'#fff');banner(BOSSES[e.bk].name+' falls','+'+pts.toLocaleString()+' · +1 reroll');sfx('big');buzz(90)}else sfx('pop');
+  if(e.bk===FINAL){siegeWon();return}
   // queued, not spawned here: kill() runs inside loops over G.en, and a shard born mid-explosion would take the blast
   if(e.type==='splitter')for(let i=0;i<(e.elite?3:2);i++)G.spawnQ.push(['shard',e.x,e.y]);
   if(e.type==='bomber'){ring(e.x,e.y,BOMB_R,'#ffbe0b');explode(e.x,e.y,BOMB_R,30*hpScale(G.wave),src)}
@@ -921,7 +959,7 @@ const ATTACK={
       if(d>reach){const st=Math.min(d-reach,sp*dt);m.x+=dx/d*st;m.y+=dy/d*st}
       if(t&&d<=reach+2&&m.atkT<=0){m.atkT=s.mRate;hurt(t,s.mDmg,fast?'ability':'minion',m.x,m.y);burst(t.x,t.y,'#b8c0ff',2)}
       // enemies wear minions down by touch
-      if(m.hitT<=0)for(const e of G.en){if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+m.r){m.hp-=e.dmg*.4;m.hitT=.5;break}}
+      if(m.hitT<=0)for(const e of G.en){if(!e.dead&&Math.hypot(e.x-m.x,e.y-m.y)<e.r+m.r){m.hp-=e.dmg*(e.type==='boss'?.2:.4);m.hitT=.5;break}}
       for(let j=i+1;j<G.min.length;j++){const o=G.min[j],ox=o.x-m.x,oy=o.y-m.y,rr=o.r+m.r,od=Math.hypot(ox,oy)||.01;if(od<rr){const f=(rr-od)/2;m.x-=ox/od*f;m.y-=oy/od*f;o.x+=ox/od*f;o.y+=oy/od*f}}
       m.x=clamp(m.x,m.r,W-m.r);m.y=clamp(m.y,m.r,H-m.r);
     }
@@ -965,7 +1003,8 @@ const ATTACK={
   powers(dt){
     const p=G.p,s=G.s;G.atkT-=dt*(s.mBorrow&&G.freeze>0?2:1);
     if(G.atkT<=0){const first=nearest(p.x,p.y,330);if(first){G.atkT=s.zap;aimAt(first);const hit=new Set(),pts=[[p.x,p.y]];let cur=first;
-      for(let j=0;j<=s.jumps&&cur;j++){hit.add(cur);const from=pts[pts.length-1];pts.push([cur.x,cur.y]);if(s.frost)cur.slow=1.5;hurt(cur,s.dmg,'power',from[0],from[1]);cur=nearest(cur.x,cur.y,170,hit)}
+      for(let j=0;j<=s.jumps&&cur;j++){hit.add(cur);const from=pts[pts.length-1];pts.push([cur.x,cur.y]);if(s.frost)cur.slow=1.5;hurt(cur,s.dmg,'power',from[0],from[1]);const n=nearest(cur.x,cur.y,170,hit);
+        if(!n&&!cur.dead&&j<s.jumps)hurt(cur,s.dmg*.4*(s.jumps-j),'power',from[0],from[1]);cur=n} // jumps with nowhere left to go strike the last enemy again, at 40%
       G.fx.push({k:'bolt',pts,t:.15,T:.15,c:s.frost?'#a0e9ff':'#e0aaff'});sfx('zap')}}
     if(s.meteor){G.metT-=dt;if(G.metT<=0){const t=nearest(p.x,p.y,500);if(t){G.metT=5;explode(t.x,t.y,90,s.dmg*4,'meteor');burst(t.x,t.y,'#ff9f1c',24);G.shake=.15}}}
     if(s.aura){for(const e of G.en){if(!e.dead&&Math.hypot(e.x-p.x,e.y-p.y)<(s.auraR||72)+e.r)hurt(e,s.aura*dt,'aura')}}
@@ -1012,7 +1051,7 @@ function update(dt){
   for(const o of G.drops){o.life-=dt;const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy)||1;if(d<(G.s.rLode?9999:95*(1+forged('reach')))){o.x+=dx/d*260*dt;o.y+=dy/d*260*dt}if(o.life>0&&d<p.r+16)takeDrop(o)}
   G.drops=G.drops.filter(o=>o.life>0);
   // spawning
-  if(G.toSpawn>0){G.spawnT-=dt;if(G.spawnT<=0){spawnEnemy(pickType());G.toSpawn--;G.spawnT=Math.max(.22,1.1-G.wave*.06)*rnd(.6,1.4)*((TWISTS[G.twist]||{}).gap||1)}}
+  if(G.toSpawn>0){G.spawnT-=dt;if(G.spawnT<=0){spawnEnemy(pickType());G.toSpawn--;G.spawnT=Math.max(.22,1.1-G.wave*.06)*rnd(.6,1.4)*(siegeOn()?2.2:1)*((TWISTS[G.twist]||{}).gap||1)}}
   ATTACK[G.k](dt,fast);sealStep(dt);
   if(G.state!=='play')return;
   // enemies
@@ -1052,7 +1091,7 @@ function update(dt){
         if(e.fuse>0){e.fuse-=dt;if(e.fuse<=0){detonate(e);if(G.state!=='play')return;continue}}
         else if(d<70){e.fuse=.75;sfx('fuse')}
       }
-      if(e.type==='boss'){if(e.wind>0||e.charge>0||e.beamW>0||e.beam>0||e.tpW>0||e.spir>0)sp=0;bossAct(e,dt,dx,dy,d)}
+      if(e.type==='boss'){if(e.fade>0||e.wind>0||e.charge>0||e.beamW>0||e.beam>0||e.tpW>0||e.spir>0)sp=0;bossAct(e,dt,dx,dy,d)}
       e.x+=ux*sp*dt;e.y+=uy*sp*dt;
     }
     if(e.type!=='bomber'&&!frozen&&!(e.fade>0)&&d<e.r+p.r&&damagePlayer(e.dmg,foeName(e))&&e.type!=='boss'){e.x-=dx/d*24;e.y-=dy/d*24}
@@ -1116,7 +1155,7 @@ function waveClear(){
   if(G.reward){giveReward(G.reward);G.roadN++;sub+=' · '+REWARDS[G.reward].icon+' '+REWARDS[G.reward].name;G.reward=null}
   reseed(G.wave+5000);G.next=roadWave(G.wave+1)?null:rollTwist(G.wave+1);G.twist=null;G.haz=[];G.ward=null;G.roll=null;
   for(const o of G.drops)takeDrop(o);G.drops=[]; // whatever is still on the floor is yours, a boss's drops above all
-  heal(G.s.maxHp*.25);G.bul=[];G.eb=[];sfx('clear');
+  heal(G.s.maxHp*(G.rank>=4?.1:.25));G.bul=[];G.eb=[];sfx('clear');
   G.min=G.min.filter(m=>!m.temp);for(const m of G.min)m.hp=m.max; // the standing army rests between waves
   banner('Wave '+G.wave+' cleared',sub);checkMedals();
   const me=G;setTimeout(()=>{if(G!==me||G.state!=='between')return;afterWave()},1500);
@@ -1143,14 +1182,14 @@ const pips=(n,max)=>'<div class="pips">'+Array.from({length:max},(_,i)=>'<i'+(i<
 function buildText(){const ks=Object.keys(G.picks);if(!ks.length)return 'nothing yet';return ks.map(id=>NAMES[id]+(G.picks[id]>1?' ×'+G.picks[id]:'')).join(', ')}
 function nextNote(){
   const w=G.wave+1,T=TWISTS[G.next];
-  if(w%5===0){const n=w>=20?2:1,B=BOSSES[bossKind(w,0)];return '<div class="note gold"><b>Next: wave '+w+', '+(n>1?'two bosses':B.name)+'</b><br>'+(n>1?B.name+' and '+BOSSES[bossKind(w,1)].name:B.desc)+'.</div>'}
+  if(w%5===0){const n=w>=20?2:1,B=BOSSES[bossKind(w,0)];if(w===SIEGE_WAVE)return '<div class="note gold"><b>Next: wave 30, the siege</b><br>The Besieger comes in three phases. Beat it and you win the run.</div>';return '<div class="note gold"><b>Next: wave '+w+', '+(n>1?'two bosses':B.name)+'</b><br>'+(n>1?B.name+' and '+BOSSES[bossKind(w,1)].name:B.desc)+'.</div>'}
   if(T)return '<div class="note gold"><b>Next: wave '+w+', '+T.icon+' '+T.name+'</b><br>'+T.desc+'. Clear it for +'+(150*w).toLocaleString()+(G.reward?' and '+REWARDS[G.reward].name:'')+'.</div>';
   return '<div class="note"><b>Next: wave '+w+'</b></div>';
 }
 
 // A run is saved at every between-wave screen, so a closed tab or a phone call never loses more than one wave.
 // The offered cards are saved too: reloading does not deal new ones.
-const RUNKEYS=['k','s','wave','score','kills','untouched','picks','scrap','revived','next','rerolls','bossKills','best','shieldUp','seal','sealN','dmgBy','abilUsed','day','rule','bossOff','closeN','reward','road','roadN','due','extra','emberX','oaths'];
+const RUNKEYS=['k','s','wave','score','kills','untouched','picks','scrap','revived','next','rerolls','bossKills','best','shieldUp','seal','sealN','dmgBy','abilUsed','day','rule','bossOff','closeN','reward','road','roadN','due','extra','emberX','oaths','rank','won'];
 const slot=()=>G.day?'runD':'run'; // a daily run and an ordinary one are kept apart, so neither overwrites the other
 function checkpoint(stage,offer){
   if(!G.wave)return;
@@ -1163,12 +1202,13 @@ function resumeRun(where){
   for(const k of RUNKEYS)if(c[k]!==undefined&&c[k]!==null)G[k]=c[k];
   G.next=c.next;G.saved=true;G.p.hp=c.hp;G.min=c.min.map((m,i)=>({x:W/2+Math.cos(i)*40,y:H/2+Math.sin(i)*40,r:m.r,hp:m.hp,max:m.max,atkT:0,hitT:0,temp:false,life:0}));
   enterRun();
-  if(c.stage==='tree')openTree();else if(c.stage==='legend')openLegend(c.offer);else if(c.stage==='relic')openRelic(c.offer);else if(c.stage==='mastery')openMastery();else if(c.stage==='road')openRoad(c.offer);else openPick(c.offer);
+  if(c.stage==='tree')openTree();else if(c.stage==='legend')openLegend(c.offer);else if(c.stage==='relic')openRelic(c.offer);else if(c.stage==='mastery')openMastery();else if(c.stage==='won')openWon();else if(c.stage==='road')openRoad(c.offer);else openPick(c.offer);
 }
 function nextScreen(){if(G.k==='tech')openTree();else openPick()}
 // After a wave, in order: boss reward, a relic you won, the mastery, the road ahead, then upgrades. from: where to pick up.
 function afterWave(from){
   from=from||0;
+  if(from<1&&G.won&&siegeOn()&&G.state!=='won')return openWon();
   if(from<1&&G.wave%5===0&&legendOpts().length)return openLegend();
   if(from<2&&G.due&&relicPool().length)return openRelic();
   if(G.wave>=7&&!MASTERY[G.k].some(u=>G.picks[u.id]))return openMastery();
@@ -1180,6 +1220,14 @@ function choose(state,ids,title,sub,cards,take){
   G.state=state;checkpoint(state,ids);
   const el=$('pick');el.innerHTML='<div class="wrap" style="--c:'+G.L.color+'"><div class="grow"></div><h2>'+title+'</h2><p class="sub">'+sub+'</p>'+cards+(G.wave?'<div class="note"><b>Your build:</b> '+esc(buildText())+'</div>':'')+'</div>';show('pick');
   el.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>take(+b.dataset.l));
+}
+function openWon(){
+  G.state='won';checkpoint('won');const n=G.rank+1,more=n<RANKS.length;
+  $('pick').innerHTML='<div class="wrap c" style="--c:'+G.L.color+'"><div class="grow"></div><div style="font-size:76px;line-height:1.1">👑</div><h2 style="font-size:32px">You held fast</h2><p class="sub">The Besieger is broken, and the siege with it.</p><div class="big">'+G.score.toLocaleString()+'</div>'+
+    '<div class="tiles"><div><b>'+G.kills+'</b>kills</div><div><b>'+G.best+'</b>top combo</div><div><b>'+G.untouched+'</b>untouched</div><div><b>'+G.closeN+'</b>close calls</div></div>'+
+    '<div class="note gold">'+(G.day?'<b>Daily run won.</b> It counts in your daily record, not towards a crown.':'<b>👑 '+LO[G.k].name+', rank '+n+' won.</b> '+(more?'Rank '+(n+1)+' is open: '+RANKS[n][0].toLowerCase()+RANKS[n].slice(1)+'. Choose it under Siege on the menu.':'That is the highest rank there is.'))+'</div>'+
+    '<div class="note"><b>Your build:</b> '+esc(buildText())+'</div><div class="grow"></div><button class="btn primary" id="wEnd">Finish here, victorious</button><button class="btn" id="wGo">Carry on, for score</button></div>';
+  show('pick');$('wEnd').onclick=gameOver;$('wGo').onclick=()=>afterWave();
 }
 function openRelic(ids){
   let opts;if(ids)opts=RELICS.filter(u=>ids.includes(u.id));else{reseed(G.wave+8500);opts=shuffle(relicPool()).slice(0,3)}
@@ -1276,11 +1324,11 @@ function dmgHtml(){
   const l=Object.entries(G.dmgBy).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),sum=l.reduce((a,x)=>a+x[1],0);if(!l.length)return '';
   return '<div class="note"><b>What did the damage</b><div class="dmg" style="margin-top:8px">'+l.slice(0,5).map(x=>'<span>'+(x[0]==='ability'?LO[G.k].ability:SRC[x[0]]||x[0])+'</span><i style="width:'+Math.max(2,x[1]/l[0][1]*100).toFixed(0)+'%;background:'+LO[G.k].color+'"></i><b>'+Math.round(x[1]/sum*100)+'%</b>').join('')+'</div></div>';
 }
-const fellTo=()=>(G.p.hp<=0?'fell on wave ':'ended on wave ')+G.wave+(G.p.hp<=0&&G.killer?' to '+G.killer:'');
+const fellTo=()=>G.won&&G.p.hp>0&&siegeOn()?'👑 won the siege':(G.won?'👑 won the siege, then ':'')+(G.p.hp<=0?'fell on wave ':'ended on wave ')+G.wave+(G.p.hp<=0&&G.killer?' to '+G.killer:'');
 const emberNote=em=>'<div class="note gold"><b>🔥 +'+em+' embers</b> · '+save.embers+' to spend in the Forge</div>';
 function dailyOver(em){
-  const d=save.daily[G.day],first=!d,better=first||G.score>d.score,share='Holdfast daily '+G.day+': '+LO[G.k].icon+' '+RULES[G.rule].icon+' wave '+G.wave+', '+G.score.toLocaleString()+' points. https://jakoreilly.github.io/holdfast/';
-  save.daily[G.day]={k:G.k,rule:G.rule,score:better?G.score:d.score,wave:better?G.wave:d.wave,tries:(d?d.tries:0)+1};if(first)save.embers+=10;
+  const d=save.daily[G.day],first=!d,better=first||G.score>d.score,share='Holdfast daily '+G.day+': '+LO[G.k].icon+' '+RULES[G.rule].icon+(G.won?' 👑':'')+' wave '+G.wave+', '+G.score.toLocaleString()+' points. https://jakoreilly.github.io/holdfast/';
+  save.daily[G.day]={k:G.k,rule:G.rule,score:better?G.score:d.score,wave:better?G.wave:d.wave,won:G.won||!!(d&&d.won),tries:(d?d.tries:0)+1};if(first)save.embers+=10;
   for(const k of Object.keys(save.daily).sort().slice(0,-60))delete save.daily[k];
   checkMedals();persist();const b=save.daily[G.day],n=streak();hideHud();
   $('over').innerHTML='<div class="wrap"><p class="sub c" style="margin:6px 0 0">📅 Daily · '+LO[G.k].name+' · '+fellTo()+'</p><div class="big" id="fin">'+G.score.toLocaleString()+'</div><p class="sub c">'+(first?'Your first try today':better?'<b style="color:var(--accent)">Best try today!</b>':'Your best today is '+b.score.toLocaleString())+'</p>'+
@@ -1291,17 +1339,17 @@ function dailyOver(em){
 }
 function gameOver(){
   if(G.state==='over')return;
-  G.state='over';sfx('over');buzz(250);save[slot()]=null;
+  const quit=G.state==='won';G.state='over';sfx(quit?'clear':'over');if(!quit)buzz(250);save[slot()]=null;
   const em=embersFor();save.embers+=em;if(!G.day)save.st.best[G.k]=Math.max(save.st.best[G.k]||0,G.wave);
   if(G.day){dailyOver(em);return}
   checkMedals();
   const k=G.k,sig=Object.keys(G.picks).sort().join('+')||'none';
   save.sigs[k]=save.sigs[k]||[];
   const fresh=!save.sigs[k].includes(sig);
-  const sworn=oathPay(G.oaths),oathPts=Math.round(G.score*sworn),bonus=fresh?Math.round(G.score*.15):0;
+  const sworn=oathPay(G.oaths),oathPts=Math.round(G.score*sworn),rankPts=Math.round(G.score*G.rank*RANK_PAY),bonus=fresh?Math.round(G.score*.15):0;
   if(fresh)save.sigs[k].push(sig);
-  const final=G.score+bonus+oathPts,prev=save.scores.filter(s=>s.k===k)[0];
-  const entry={id:Date.now(),name:save.name||'Player',k,score:final,wave:G.wave,build:buildText(),kills:G.kills,oaths:G.oaths.length,date:new Date().toISOString().slice(0,10)};
+  const final=G.score+bonus+oathPts+rankPts,prev=save.scores.filter(s=>s.k===k)[0];
+  const entry={id:Date.now(),name:save.name||'Player',k,score:final,wave:G.wave,build:buildText(),kills:G.kills,oaths:G.oaths.length,won:G.won,rank:G.rank,date:new Date().toISOString().slice(0,10)};
   save.scores.push(entry);save.scores.sort((a,b)=>b.score-a.score);
   const mine=save.scores.filter(s=>s.k===k),rank=mine.findIndex(s=>s.id===entry.id)+1; // before the trim, or a low score ranks 0
   // Trim per loadout: a global top 100 lets the high-scoring loadouts push the others off the board entirely.
@@ -1320,6 +1368,7 @@ function gameOver(){
   if(fresh)h+='<div class="note gold"><b>🌱 Fresh Strategy +'+bonus.toLocaleString()+'</b> (15%, included). You have not tried this exact mix of upgrades before.</div>';
   else h+='<div class="note">Same build as an earlier run, so no Fresh Strategy bonus. Change one upgrade next time to earn 15% extra.</div>';
   if(oathPts)h+='<div class="note gold"><b>⛓️ '+G.oaths.length+' oath'+(G.oaths.length===1?'':'s')+' kept +'+oathPts.toLocaleString()+'</b> ('+Math.round(sworn*100)+'%, included)</div>';
+  if(rankPts)h+='<div class="note gold"><b>👑 Rank '+(G.rank+1)+' +'+rankPts.toLocaleString()+'</b> ('+Math.round(G.rank*RANK_PAY*100)+'%, included)</div>';
   h+=emberNote(em)+dmgHtml()+'<div class="note"><b>Build:</b> '+esc(entry.build)+'</div>';
   h+='<div class="note">💡 <b>Idea:</b> '+esc(idea)+'</div>';
   h+='<label for="nm">Name on the board</label><input id="nm" maxlength="14" value="'+esc(entry.name)+'">';
@@ -1339,7 +1388,7 @@ function renderBoard(tab,hl){
   h+='</div><p class="sub" style="margin:0 0 6px">'+(tab==='all'?'Every loadout':LO[tab].name)+'</p>';
   const list=save.scores.filter(s=>tab==='all'||s.k===tab).slice(0,20);
   if(!list.length)h+='<div class="note">No runs yet. This is your chance to set the first record.</div>';
-  else{h+='<table>';list.forEach((s,i)=>{h+='<tr'+(s.id===hl?' class="me"':'')+'><td>'+(['🥇','🥈','🥉'][i]||i+1)+'</td><td><b>'+esc(s.name)+'</b> '+(tab==='all'?LO[s.k].icon:'')+'<div class="b">Wave '+s.wave+(s.oaths?' · ⛓️ '+s.oaths:'')+' · '+esc(s.build)+'</div></td><td class="r">'+s.score.toLocaleString()+'</td></tr>'});h+='</table>'}
+  else{h+='<table>';list.forEach((s,i)=>{h+='<tr'+(s.id===hl?' class="me"':'')+'><td>'+(['🥇','🥈','🥉'][i]||i+1)+'</td><td><b>'+esc(s.name)+'</b> '+(tab==='all'?LO[s.k].icon:'')+'<div class="b">Wave '+s.wave+(s.won?' · 👑':'')+(s.rank?' rank '+(s.rank+1):'')+(s.oaths?' · ⛓️ '+s.oaths:'')+' · '+esc(s.build)+'</div></td><td class="r">'+s.score.toLocaleString()+'</td></tr>'});h+='</table>'}
   h+='<div class="dock"><button class="btn primary" id="bMenu">Back to menu</button></div></div>';
   $('board').innerHTML=h;show('board');
   $('board').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>renderBoard(b.dataset.t,hl));
@@ -1356,13 +1405,13 @@ function renderMenu(){
     '<div class="lname">'+L.name+'</div><p class="sub c" style="margin:0 0 10px;min-height:44px">'+L.blurb+'</p>'+
     '<div class="stats"><span>Power</span>'+pips(R[0],5)+'<span>Range</span>'+pips(R[1],5)+'<span>Tough</span>'+pips(R[2],5)+'<span>Ease</span>'+pips(R[3],5)+'</div>'+
     '<div class="kv"><span>Ability: <b>'+L.ability+'</b></span><span>'+(best?'Best <b>'+best.score.toLocaleString()+'</b> · wave '+best.wave:'<span class="tag">untried</span>')+'</span></div>'+
-    (tried?'<div class="kv" style="margin-top:2px"><span>'+tried+' strateg'+(tried===1?'y':'ies')+' tried</span></div>':'')+
+    (tried||save.siege[k]?'<div class="kv" style="margin-top:2px"><span>'+tried+' strateg'+(tried===1?'y':'ies')+' tried</span>'+(save.siege[k]?'<b>'+'👑'.repeat(save.siege[k])+'</b>':'')+'</div>':'')+
     '<div class="pickrow">';
   for(const x of ORDER)h+='<button data-k="'+x+'" aria-label="'+LO[x].name+'" aria-pressed="'+(x===k)+'" class="'+(x===k?'on':'')+'" style="--c:'+LO[x].color+'"><canvas width="116" height="116" data-h="'+x+'"></canvas></button>';
   h+='</div>'+(run?'<button class="btn primary" id="mCont">Continue '+LO[run.k].name+' · wave '+(run.wave+1)+'</button>':'')+
     '<button class="btn'+(run?'':' primary')+'" id="mPlay">'+(run?'New run with ':'Play ')+L.name+'</button>'+
     '<div class="row2"><button class="btn" id="mDaily">📅 Daily'+(save.daily[today()]?' ✓':'')+'</button><button class="btn" id="mForge">🔥 Forge · '+save.embers+'</button></div>'+
-    '<button class="btn" id="mOath">⛓️ Oaths'+(bestEver()<OATH_WAVE?' · open at wave '+OATH_WAVE:save.oaths.length?' · '+save.oaths.length+' sworn, +'+Math.round(oathPay(save.oaths)*100)+'% score':'')+'</button>'+
+    '<div class="row2"><button class="btn" id="mSiege">👑 Siege'+(rankOpen(k)?' · rank '+(rankOf(k)+1):'')+'</button><button class="btn" id="mOath">⛓️ Oaths'+(bestEver()<OATH_WAVE?' · wave '+OATH_WAVE:save.oaths.length?' · '+save.oaths.length+' sworn':'')+'</button></div>'+
     '<div class="row2"><button class="btn" id="mBoard">Scores</button><button class="btn" id="mGuide">Guide</button><button class="btn" id="mSet">Settings</button></div>';
   if(!BRIDGE)h+='<p class="foot">Add to your home screen to play offline · <a href="https://github.com/jakoreilly/holdfast" target="_blank" rel="noopener">source</a></p>';
   h+='</div>';
@@ -1370,7 +1419,7 @@ function renderMenu(){
   $('menu').querySelectorAll('[data-h]').forEach(c=>{const g=c.getContext('2d');g.translate(58,60);g.scale(2.1,2.1);drawHero(g,c.dataset.h,14,{aim:-.5,t:0,recoil:0})});
   $('menu').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{menuK=b.dataset.k;save.last=menuK;persist();renderMenu()});
   let sure=!run;$('mPlay').onclick=()=>{if(!sure){sure=true;$('mPlay').textContent='Tap again: this ends your saved run';return}newGame(menuK)};if(run)$('mCont').onclick=()=>resumeRun();
-  $('mDaily').onclick=renderDaily;$('mForge').onclick=()=>renderForge();$('mOath').onclick=renderOaths;
+  $('mDaily').onclick=renderDaily;$('mForge').onclick=()=>renderForge();$('mOath').onclick=renderOaths;$('mSiege').onclick=renderSiege;
   $('mBoard').onclick=()=>renderBoard('all');$('mGuide').onclick=()=>renderGuide();$('mSet').onclick=()=>renderSettings(renderMenu);
 }
 function renderDaily(){
@@ -1379,7 +1428,7 @@ function renderDaily(){
     '<div class="lname">'+LO[d.k].icon+' '+LO[d.k].name+'</div><div class="note gold"><b>'+U.icon+' '+U.name+'</b><br>'+U.desc+'.</div>'+
     '<div class="tiles" style="grid-template-columns:repeat(3,1fr)"><div><b>'+(b?b.score.toLocaleString():'-')+'</b>best today</div><div><b>'+(b?b.wave:'-')+'</b>wave</div><div><b>'+n+'</b>day streak</div></div>';
   const old=Object.keys(save.daily).filter(x=>x!==day).sort().reverse().slice(0,14);
-  if(old.length)h+='<h3>Earlier days</h3><table>'+old.map(x=>{const o=save.daily[x];return '<tr><td>'+LO[o.k].icon+' '+RULES[o.rule].icon+'</td><td><b>'+x+'</b><div class="b">'+RULES[o.rule].name+' · wave '+o.wave+'</div></td><td class="r">'+o.score.toLocaleString()+'</td></tr>'}).join('')+'</table>';
+  if(old.length)h+='<h3>Earlier days</h3><table>'+old.map(x=>{const o=save.daily[x];return '<tr><td>'+LO[o.k].icon+' '+RULES[o.rule].icon+'</td><td><b>'+x+'</b><div class="b">'+RULES[o.rule].name+' · wave '+o.wave+(o.won?' 👑':'')+'</div></td><td class="r">'+o.score.toLocaleString()+'</td></tr>'}).join('')+'</table>';
   h+='<div class="dock">'+(run?'<button class="btn primary" id="dCont">Continue · wave '+(run.wave+1)+'</button>':'')+'<button class="btn'+(run?'':' primary')+'" id="dPlay">'+(run?'Start again':b?'Try again':'Play today\'s run')+'</button><button class="btn" id="dBack">Back</button></div></div>';
   $('daily').innerHTML=h;show('daily');
   if(run)$('dCont').onclick=()=>resumeRun('runD');$('dPlay').onclick=newDaily;$('dBack').onclick=renderMenu;
@@ -1391,6 +1440,61 @@ function renderOaths(){
   h+='<div class="dock"><button class="btn primary" id="oBack">Done</button></div></div>';el.innerHTML=h;show('oaths');el.scrollTop=y;
   el.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const id=b.dataset.o;save.oaths=save.oaths.includes(id)?save.oaths.filter(x=>x!==id):save.oaths.concat(id);persist();renderOaths()});
   $('oBack').onclick=renderMenu;
+}
+function renderSiege(){
+  const k=menuK,L=LO[k],open=rankOpen(k),cur=rankOf(k),won=save.siege[k]||0;
+  let h='<div class="wrap"><h2>👑 The siege</h2><p class="sub" style="margin:0 0 8px">The Besieger comes on wave 30. Beat it and you win the run. Each win opens a harder rank for that loadout, and pays 15% more score and embers per rank. Ranks add up.</p>'+
+    '<div class="tiles" style="grid-template-columns:repeat(5,1fr)">'+ORDER.map(x=>'<div'+(x===k?' style="border-color:'+LO[x].color+'"':'')+'><b>'+LO[x].icon+'</b>'+(save.siege[x]?'👑 '+save.siege[x]:'-')+'</div>').join('')+'</div><h3>'+L.name+'</h3>';
+  RANKS.forEach((t,i)=>{const on=i<=open;h+='<div class="perk '+(i<won?'got':on?'':'off')+'"><div class="ic">'+(i<won?'👑':on?'⚔️':'🔒')+'</div><div><b>Rank '+(i+1)+'</b><br>'+t+(i?'<br>+'+Math.round(i*RANK_PAY*100)+'% score and embers':'')+'</div><button class="btn" data-r="'+i+'" aria-pressed="'+(i===cur)+'"'+(on?'':' disabled')+'>'+(i===cur?'✓ Chosen':on?'Choose':'Locked')+'</button></div>'});
+  h+='<div class="dock"><button class="btn primary" id="gdone">Done</button></div></div>';const el=$('siege'),y=el.classList.contains('on')?el.scrollTop:0;el.innerHTML=h;show('siege');el.scrollTop=y;
+  el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{save.rank[k]=+b.dataset.r;persist();renderSiege()});$('gdone').onclick=renderMenu;
+}
+// ---------- backup ----------
+// Everything but a run in progress, as one line of text. Unpacking keeps only fields it knows, with the types it expects,
+// so a damaged or doctored code cannot break the game or put anything of its own on the page.
+const B64={to:u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t)},from:t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0))};
+const pipe=async(u,S,kind)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new S(kind))).arrayBuffer());
+const sum=t=>{let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619)>>>0;return h.toString(36)};
+async function packSave(){
+  const c=cleanSave(save),raw=new TextEncoder().encode(JSON.stringify(c)),zip=typeof CompressionStream!=='undefined',body=(zip?'z':'p')+B64.to(zip?await pipe(raw,CompressionStream,'deflate'):raw);
+  return 'HOLDFAST1.'+body+'.'+sum(body);
+}
+async function unpackSave(t){
+  const m=/^HOLDFAST1\.([zp])([A-Za-z0-9+/=]+)\.([a-z0-9]+)$/.exec(String(t).replace(/\s+/g,''));
+  if(!m)throw new Error('That is not a Holdfast backup code');
+  if(sum(m[1]+m[2])!==m[3])throw new Error('Part of the code is missing or changed. Copy it again');
+  const u=B64.from(m[2]);return cleanSave(JSON.parse(new TextDecoder().decode(m[1]==='z'?await pipe(u,DecompressionStream,'deflate'):u)));
+}
+function cleanSave(o){
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{},arr=x=>Array.isArray(x)?x:[],n=x=>Number.isFinite(+x)?Math.max(0,+x):0,str=(x,l)=>String(x==null?'':x).slice(0,l);
+  const nums=(x,ok,max)=>{const r={};x=obj(x);for(const k of ok)if(n(x[k]))r[k]=max?Math.min(max(k),n(x[k])):n(x[k]);return r};
+  o=obj(o);const st=obj(o.st),set=obj(o.set),r={
+    scores:ORDER.flatMap(k=>arr(o.scores).filter(s=>obj(s).k===k).map(s=>({id:n(s.id),name:str(s.name,14),k,score:n(s.score),wave:n(s.wave),build:str(s.build,900),kills:n(s.kills),oaths:n(s.oaths),won:!!s.won,rank:n(s.rank),date:str(s.date,10)})).sort((a,b)=>b.score-a.score).slice(0,50)).sort((a,b)=>b.score-a.score),
+    sigs:{},name:str(o.name,14),daily:{},embers:Math.round(n(o.embers)),oaths:OATHS.map(x=>x.id).filter(x=>arr(o.oaths).includes(x)),
+    seenE:nums(o.seenE,Object.keys(INTRO)),medals:nums(o.medals,MEDALS.map(m=>m.id)),forge:nums(o.forge,FORGE.map(f=>f.id),k=>FORGE.find(f=>f.id===k).max),
+    siege:nums(o.siege,ORDER,()=>RANKS.length),rank:nums(o.rank,ORDER,()=>RANKS.length-1),
+    st:{kills:n(st.kills),erupt:n(st.erupt),wins:n(st.wins),best:nums(st.best,ORDER),bosses:nums(st.bosses,BOSSES.map((_,i)=>i)),twists:nums(st.twists,Object.keys(TWISTS))},
+    feel:[0,1,2].includes(o.feel)?o.feel:0,set:{calm:!!set.calm,left:!!set.left,nums:set.nums!==false,music:!!set.music}};
+  if(ZOOMS.includes(o.zoom2))r.zoom2=o.zoom2;if(ORDER.includes(o.last))r.last=o.last;
+  for(const k of ORDER){const l=arr(obj(o.sigs)[k]).filter(x=>typeof x==='string').map(x=>x.slice(0,600));if(l.length)r.sigs[k]=l}
+  for(const d in obj(o.daily)){const v=obj(o.daily[d]);if(/^\d{4}-\d\d-\d\d$/.test(d)&&ORDER.includes(v.k)&&RULES[v.rule])r.daily[d]={k:v.k,rule:+v.rule,score:n(v.score),wave:n(v.wave),tries:n(v.tries),won:!!v.won}}
+  return r;
+}
+async function renderBackup(back){
+  $('backup').innerHTML='<div class="wrap"><h2>Backup</h2><p class="sub">Your scores, embers, medals and crowns live only in this browser. Copy this code somewhere safe, such as a note to yourself, and you can bring them back here or on another phone. A run in progress is not included.</p>'+
+    '<h3>Your code</h3><textarea id="bkOut" readonly rows="4" aria-label="Your backup code">Working…</textarea><button class="btn primary" id="bkCopy">Copy the code</button>'+
+    '<h3>Bring a save back</h3><textarea id="bkIn" rows="4" placeholder="Paste a code here" aria-label="Paste a backup code" autocomplete="off" spellcheck="false"></textarea><div class="note" id="bkMsg" style="display:none"></div><button class="btn" id="bkLoad">Check the code</button>'+
+    '<div class="dock"><button class="btn" id="bkBack">Back</button></div></div>';
+  show('backup');$('bkBack').onclick=back;
+  const say=t=>{$('bkMsg').style.display='block';$('bkMsg').textContent=t};let ready=null;
+  $('bkIn').oninput=()=>{ready=null;$('bkLoad').textContent='Check the code';$('bkMsg').style.display='none'};
+  $('bkCopy').onclick=async()=>{const o=$('bkOut');o.select();let ok=false;try{await navigator.clipboard.writeText(o.value);ok=true}catch(e){try{ok=document.execCommand('copy')}catch(_){}}$('bkCopy').textContent=ok?'Copied':'Hold the code above to copy it'};
+  $('bkLoad').onclick=async()=>{
+    if(ready){const run=save.run,runD=save.runD;save=ready;if(run)save.run=run;if(runD)save.runD=runD;persist();location.reload();return}
+    try{const c=await unpackSave($('bkIn').value);ready=c;say('This code holds '+c.scores.length+' scores, '+c.embers+' embers, '+Object.keys(c.medals).length+' medals and '+Object.values(c.siege).reduce((a,b)=>a+b,0)+' crowns. Loading it replaces what is on this phone now ('+save.scores.length+' scores, '+save.embers+' embers).');$('bkLoad').textContent='Replace my save with this'}
+    catch(e){say(/^(That|Part)/.test(e.message)?e.message+'.':'That code could not be read.')}
+  };
+  const code=await packSave();if($('bkOut'))$('bkOut').value=code;
 }
 function renderForge(tab){
   tab=tab||'forge';const got=MEDALS.filter(m=>save.medals[m.id]).length,spent=FORGE.reduce((a,f)=>{for(let i=0;i<(save.forge[f.id]||0);i++)a+=f.cost+(f.step||0)*i;return a},0);
@@ -1416,15 +1520,16 @@ function renderSettings(back){
     ['Ability button','Which side your thumb is on.',['Left','Right'],SET.left?0:1,i=>{SET.left=!i}],
     ['Damage numbers','',['Off','On'],+SET.nums,i=>{SET.nums=!!i}]];
   $('settings').innerHTML='<div class="wrap"><h2>Settings</h2>'+rows.map((r,i)=>'<div class="set"><p>'+r[0]+'</p><small>'+r[1]+'</small><div class="seg">'+r[2].map((o,j)=>'<button data-r="'+i+'" data-j="'+j+'" aria-pressed="'+(j===r[3])+'" class="'+(j===r[3]?'on':'')+'">'+o+'</button>').join('')+'</div></div>').join('')+
-    '<div class="dock"><button class="btn primary" id="sBack">Done</button></div></div>';
+    '<div class="set"><p>Backup</p><small>Copy your scores, embers and crowns, or bring them back.</small><button class="btn" id="sBk" style="margin:0">Back up or restore</button></div><div class="dock"><button class="btn primary" id="sBack">Done</button></div></div>';
   show('settings');
   $('settings').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{rows[b.dataset.r][4](+b.dataset.j);applySet();const y=$('settings').scrollTop;renderSettings(back);$('settings').scrollTop=y});
-  $('sBack').onclick=back;
+  $('sBack').onclick=back;$('sBk').onclick=()=>renderBackup(()=>renderSettings(back));
 }
 function renderGuide(){
   const foes=[['grunt',1,'Walks at you.'],['runner',2,'Small and fast.'],['brute',3,'Slow, tough and hits hard.'],['spitter',4,'Keeps its distance and shoots.'],['splitter',6,'Breaks into two fast shards.'],['bomber',7,'Stops beside you and blows up. Kill it first and the blast hits its friends.'],['healer',9,'Hangs back and heals the others. Kill it first.'],['bulwark',11,'Its shield stops most of a hit from the front, and turns slowly. Circle round to its back. Blasts ignore the shield.'],['phantom',13,'Fades out for a moment. Faded, it cannot be hit and cannot hurt you.'],['drummer',16,'Hangs back and makes the enemies near it faster. Kill it first.']];
   let h='<div class="wrap"><h2>Field guide</h2><div class="note"><b>Drag anywhere to move.</b> Attacks fire on their own. Tap the round button for your ability: kills with it score double.</div>'+
     '<div class="note"><b>Score more:</b> keep a combo going, clear waves untouched, and try new mixes of upgrades. Each new mix earns 15% extra.</div>'+
+    '<h3>The siege</h3><div class="note">On wave 30 the <b>Besieger</b> comes, in three phases. Beat it and you win: stop there with your crown, or carry on for score. Each win opens a harder rank for that loadout.</div>'+
     '<h3>The seal</h3><div class="note">Stand on the ring in the middle to charge it. The charge stays when you step off. Full, it <b>erupts</b>: enemies near it lose half their health, shots vanish and you heal 8%.</div>'+
     '<h3>Sidestep</h3><div class="note">The small button, or Shift. It carries you a short way the way you are moving, and nothing can hurt you on the way. Slip through a hit and it is a <b>close call</b>: 2 seconds off your ability and some score.</div>'+
     '<h3>Roads</h3><div class="note">Twice in every five waves you choose the next one. The quiet road is an ordinary wave. The others add a twist and pay a reward when you clear them, and one of them always leads to a <b>relic</b> while there are any left.</div>'+
@@ -1517,6 +1622,7 @@ const BODY={
 function bossSpikes(g,r,bk){
   const c=dark(BOSSES[bk].color,.35);g.fillStyle=c;
   if(bk===1){for(const k of[-1,1]){g.beginPath();g.moveTo(r*.1,k*r*.85);g.quadraticCurveTo(r*1.1,k*r*1.45,r*1.65,k*r*.6);g.quadraticCurveTo(r*1.05,k*r*.95,r*.75,k*r*.45);g.closePath();g.fillStyle='#efe3cb';g.fill();edge(g,c,2)}return}
+  if(bk===FINAL){bossSpikes(g,r,1);g.fillStyle=c;for(let i=0;i<10;i++){g.save();g.rotate(Math.PI/2+(i+.5)*Math.PI/10);g.beginPath();g.moveTo(r*.8,-r*.16);g.lineTo(r*1.42,-r*.12);g.lineTo(r*1.42,r*.12);g.lineTo(r*.8,r*.16);g.closePath();g.fill();edge(g,c,2);g.restore()}return} // battlements behind, the Ram's horns in front
   const n=[12,0,8,6,5][bk];for(let i=0;i<n;i++){g.save();g.rotate(i*TAU/n);g.beginPath();if(bk===2){g.moveTo(r*.7,-r*.1);g.quadraticCurveTo(r*1.25,-r*.35,r*1.5,r*.12);g.quadraticCurveTo(r*1.1,-r*.05,r*.7,r*.14)}else if(bk===3){g.moveTo(r*.7,-r*.3);g.lineTo(r*1.6,-r*.05);g.lineTo(r*1.6,r*.05);g.lineTo(r*.7,r*.3)}else if(bk===4){g.moveTo(r*.7,-r*.42);g.lineTo(r*1.5,-r*.3);g.lineTo(r*1.05,0);g.lineTo(r*1.5,r*.3);g.lineTo(r*.7,r*.42)}else{g.moveTo(r*.78,-r*.2);g.lineTo(r*1.32,0);g.lineTo(r*.78,r*.2)}g.closePath();g.fill();edge(g,c,2);g.restore()}
 }
 function bodySprite(type,r,c,tint){
@@ -1609,7 +1715,7 @@ function draw(){
     if(e.elite)glow(e.x,e.y,e.r*2.1,'#ffd166',.5);if(boss)glow(e.x,e.y,e.r*2.4,col,e.mad?.75:.45);
     const face=Math.atan2(p.y-e.y,p.x-e.x),frozen=G.freeze>0,bob=frozen?0:Math.sin(t*(4+e.spd*.07)+e.x*.05)*.05;
     const tint=e.flash>0&&!SET.calm?'hit':frozen||e.slow>0?'ice':'';
-    if(boss)stamp(sprite('sp'+e.bk,e.r*1.8,g=>bossSpikes(g,e.r,e.bk)),e.x,e.y,e.bk===1?face:t*(e.mad?1.6:.6));
+    if(boss)stamp(sprite('sp'+e.bk,e.r*1.8,g=>bossSpikes(g,e.r,e.bk)),e.x,e.y,e.bk===1||e.bk===FINAL?face:t*(e.mad?1.6:.6));
     stamp(bodySprite(e.type,e.r,col,tint),e.x,e.y,e.type==='healer'?0.0001:(e.wind>0?e.ca:e.type==='bulwark'?e.face:face)||.0001,1+bob,1-bob);
     if(e.type==='bomber'){const a=face,fx=e.x+Math.cos(a)*-e.r*1.35+Math.sin(a)*e.r*.5,fy=e.y+Math.sin(a)*-e.r*1.35-Math.cos(a)*e.r*.5;glow(fx,fy,e.fuse>0?20:9+3*Math.sin(t*20+e.x),'#ff9f1c',1)}
     if(boss&&e.bk!==1&&e.shootT<.7&&!(e.beamW>0||e.beam>0||e.tpW>0||e.spir>0)){cx.strokeStyle='rgba(255,120,150,'+(1-e.shootT/.7)+')';cx.lineWidth=4;cx.beginPath();cx.arc(e.x,e.y,e.r+10+e.shootT*40,0,7);cx.stroke()} // shots are about to fire
@@ -1674,7 +1780,7 @@ function hud(){
   const f=clamp(G.p.hp/G.s.maxHp,0,1),fill=$('hpfill');fill.style.transform=$('hplag').style.transform='scaleX('+f.toFixed(3)+')';fill.style.background=f>.5?'#6cc24a':f>.25?'#f2b632':'#ff4b63';
   put('hpTxt',Math.ceil(G.p.hp)+' / '+Math.round(G.s.maxHp));
   const bs=G.en.filter(e=>e.type==='boss'&&!e.dead);$('bossWrap').style.display=bs.length?'block':'none';
-  if(bs.length){$('bossFill').style.transform='scaleX('+clamp(bs.reduce((a,b)=>a+b.hp,0)/bs.reduce((a,b)=>a+b.max,0),0,1).toFixed(3)+')';put('bossTxt',bs.map(b=>BOSSES[b.bk].name).join(' and '))}
+  if(bs.length){$('bossFill').style.transform='scaleX('+clamp(bs.reduce((a,b)=>a+b.hp,0)/bs.reduce((a,b)=>a+b.max,0),0,1).toFixed(3)+')';put('bossTxt',bs.map(b=>BOSSES[b.bk].name+(b.bk===FINAL?' '+(b.ph+1)+'/3':'')).join(' and '))}
   let c='';if(G.k==='tech')c+='<span class="chip good">⚙️ '+G.scrap+'</span>';if(G.k==='necro')c+='<span class="chip">👻 '+G.min.filter(m=>!m.temp).length+'/'+G.s.maxMin+'</span>';
   if(G.day)c+='<span class="chip">📅 '+rule().icon+' '+rule().name+'</span>';if(G.chill>0)c+='<span class="chip">❄️ chilled</span>';if(G.twist)c+='<span class="chip">'+TWISTS[G.twist].icon+' '+TWISTS[G.twist].name+'</span>';if(G.reward)c+='<span class="chip good">'+REWARDS[G.reward].icon+' '+REWARDS[G.reward].name+'</span>';if(G.rage>0)c+='<span class="chip hot">🔥 '+Math.ceil(G.rage)+'s</span>';
   if(G.combo>=10)c+='<span class="chip combo">×'+comboMult().toFixed(1)+' combo · '+G.combo+'</span>';put('chips',c,true);
