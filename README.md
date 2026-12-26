@@ -7,6 +7,7 @@ A wave-survival game for phone or desktop, in a single HTML file. No install, no
   <img src="docs/menu.png" width="240" alt="Loadout menu">
   <img src="docs/play.png" width="240" alt="Facing The Ram on wave 10">
   <img src="docs/necro.png" width="240" alt="A Necromancer horde on wave 24">
+  <img src="docs/road.png" width="240" alt="Choosing the road to the next wave">
   <img src="docs/tree.png" width="240" alt="The Tech Tree between waves">
 </p>
 
@@ -19,6 +20,10 @@ Clear a wave and you pick an upgrade. Each card shows the exact numbers it chang
 Every fifth wave brings a boss, and beating it earns a ★ boss reward, which can be taken once per run. From wave 20 the bosses come in pairs. The arena changes after each boss wave.
 
 Your run is saved between waves, so you can close the game and continue later. The wave you were on starts again.
+
+## Sidestep
+
+The small button (or Shift) carries you a short way in the direction you are moving, and nothing can hurt you on the way. Slip through a hit and it is a **close call**: 2 seconds off your ability's recharge, and some score. It comes back in 4 seconds.
 
 ## Hold the seal
 
@@ -33,6 +38,14 @@ The ring in the middle of the arena is the seal. Stand on it and it charges; ste
 | 🛠️ | **Tech Tree** | Starts weak and spends scrap on drones, sentries, shields and mines. | Overclock |
 | ⚡ | **Super Powers** | Chain lightning, a fire aura, telekinesis and healing. | Time Freeze |
 | 💀 | **Necromancer** | Fallen enemies rise as ghosts that fight for you and draw enemies off you. Grow the horde. | Grave Call |
+
+After wave 7 you choose one of two **masteries**, which change your ability for the rest of the run.
+
+## Roads and relics
+
+Twice in every five waves, from wave 4, you choose what comes next. The quiet road is an ordinary wave. The other two add a twist and pay a reward when you clear them: more upgrades, redeals, scrap, embers, full health, or a **relic**.
+
+There are twelve relics, the same for every loadout, and each can be held once. Some examples: Cracked Hourglass makes a close call slow every enemy, Deep Roots rewards standing still, and Heavy Crown trades health for damage.
 
 ## Fusions
 
@@ -57,7 +70,11 @@ One set run a day: the date picks the loadout, a special rule, the waves and the
 
 ## The Forge and medals
 
-Every run earns embers for the waves you clear. Spend them in the Forge on small lasting perks, such as a little more health or a fourth card to choose from, and take them all back whenever you like. Fifteen medals pay extra embers. Perks are off in the daily run.
+Every run earns embers for the waves you clear. Spend them in the Forge on small lasting perks, such as a little more health or a fourth card to choose from, and take them all back whenever you like. Nineteen medals pay extra embers. Perks are off in the daily run.
+
+## Oaths
+
+Once you have reached wave 10 with any loadout, you can swear oaths from the menu. Each makes your runs harder (less health, faster enemies, no sidestep and so on) and pays 10% to 20% more score and embers. They are off in the daily run.
 
 ## Scoring
 
@@ -110,7 +127,7 @@ The arena changes every five waves, and after the Keep the floor joins in. Every
 
 ## Wave twists
 
-From wave 4, about half of the ordinary waves have a twist. The upgrade screen tells you what is coming, so you can pick for it.
+From wave 4, about half of the waves you do not choose yourself have a twist. The upgrade screen tells you what is coming, so you can pick for it.
 
 | Twist | What changes |
 |---|---|
@@ -121,6 +138,7 @@ From wave 4, about half of the ordinary waves have a twist. The upgrade screen t
 | Powder keg | Mostly bombers |
 | Gold hunt | Many gold elites and more pickups |
 | Nightfall | You only see what is close to you |
+| The hunt | A champion leads them: Swift, Bursting, Warding or Calling |
 
 ## Pickups
 

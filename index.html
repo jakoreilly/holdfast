@@ -43,12 +43,16 @@
   #abil em{font-style:normal;font-size:27px;line-height:1.15;font-weight:900}
   #abil.ready{box-shadow:0 0 22px color-mix(in srgb,var(--c) 55%,transparent)}#abil.ready>span{color:var(--ink);background:#222b3b}
   #abil:active{transform:scale(.94)}
+  #step{position:fixed;right:calc(env(safe-area-inset-right) + 29px);bottom:calc(env(safe-area-inset-bottom) + 134px);width:72px;height:72px;border-radius:50%;border:0;padding:5px;display:none;touch-action:none;--p:0;background:conic-gradient(#dfe7f3 calc(var(--p)*1%),#2a3344 0)}
+  body.left #step{right:auto;left:calc(env(safe-area-inset-left) + 29px)}
+  #step>span{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#151b26;font-size:11px;line-height:1.1;font-weight:700;color:var(--dim)}
+  #step em{font-style:normal;font-size:21px;line-height:1.1}#step.ready>span{color:var(--ink);background:#222b3b}#step:active{transform:scale(.94)}
   #banner{position:fixed;left:12px;right:12px;top:25%;text-align:center;font-size:34px;line-height:1.15;font-weight:900;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .3s,transform .3s;text-shadow:0 2px 14px #000,0 0 3px #000}
   #banner.on{opacity:1;transform:none}
   #banner.sm{font-size:21px;top:19%}#banner.sm small{font-size:13px;margin-top:2px}
   #banner small{display:block;font-size:15px;font-weight:700;color:var(--accent);margin-top:6px}
   .screen{position:fixed;inset:0;overflow-y:auto;background:rgba(10,13,19,.86);display:none;padding:calc(env(safe-area-inset-top) + 18px) 16px 0}
-  body.inmenu #hud,body.inmenu #abil{visibility:hidden}
+  body.inmenu #hud,body.inmenu #abil,body.inmenu #step{visibility:hidden}
   .screen.on{display:block;animation:in .18s ease-out}
   @keyframes in{from{opacity:0}}
   .wrap{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
@@ -87,6 +91,8 @@
   .card .pips{margin-top:8px;max-width:150px}
   .card.gold{border-color:var(--accent);background:linear-gradient(180deg,#332b18,var(--panel))}
   .card.fuse{border-color:#c77dff;background:linear-gradient(180deg,#2c1f40,var(--panel))}
+  .card.relic{border-color:#6ee7d8;background:linear-gradient(180deg,#173330,var(--panel))}
+  .card.mast{border-color:var(--c);background:linear-gradient(180deg,color-mix(in srgb,var(--c) 18%,var(--panel2)),var(--panel))}
   .card .fx{font-size:13px;font-weight:700;color:#d9b3ff;margin-top:4px}
   /* tech tree */
   .rt{font-size:14px;color:var(--dim);margin:10px 0 5px;font-weight:700}
@@ -140,6 +146,7 @@
   <div id="chips"></div>
 </div>
 <button id="abil"><span><em id="abIc"></em><small id="abNm"></small></span></button>
+<button id="step"><span><em>💨</em><small>Sidestep</small></span></button>
 <div id="banner" role="status"></div>
 
 <div class="screen" id="menu"></div>
@@ -152,6 +159,7 @@
 <div class="screen" id="guide"></div>
 <div class="screen" id="daily"></div>
 <div class="screen" id="forge"></div>
+<div class="screen" id="oaths"></div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -183,6 +191,7 @@ save.scores=save.scores||[];save.sigs=save.sigs||{};save.name=save.name||'';
 function persist(){try{localStorage.setItem(STORE,JSON.stringify(save))}catch(e){}}
 save.seenE=save.seenE||{};
 save.daily=save.daily||{};
+save.oaths=Array.isArray(save.oaths)?save.oaths:[];
 // Lifetime record, embers and the Forge arrived together. Older saves are credited for the best run of each loadout.
 if(!save.st){
   save.st={kills:0,erupt:0,best:{},bosses:{},twists:{}};save.forge={};save.medals={};save.embers=0;
@@ -225,6 +234,8 @@ const SND={
   abil:[.3,()=>tone(300,1200,.22,'square',.05)],
   heal:[.4,()=>tone(600,950,.18,'sine',.05)],
   fuse:[.2,()=>tone(1500,1500,.05,'square',.04)],
+  step:[.1,()=>noise(.12,.07,4200)],
+  close:[.2,()=>{tone(880,1320,.12,'sine',.07);tone(1320,1760,.12,'sine',.05,.06)}],
   pick:[.08,()=>{tone(660,990,.1,'triangle',.07);tone(990,1320,.1,'triangle',.05,.07)}],
   ui:[.05,()=>tone(480,620,.05,'triangle',.04)],
   over:[2,()=>tone(420,55,.9,'sawtooth',.1)],
@@ -362,6 +373,39 @@ const FUSE={
     {id:'Fund',name:'Undying',need:['bone','restless'],desc:'A minion gets back up the first time it falls',a:s=>{s.undying=true}},
     {id:'Freap',name:'Reaper',need:['grave','soul'],desc:'Your soul bolt goes through 3 enemies, and its kills always rise',a:s=>{s.reap=true}}],
 };
+// Relics: won on the harder roads, the same set for every loadout, each held once. They change how you play more than how hard you hit.
+const RELICS=[
+  {id:'Rglass',icon:'⏳',name:'Cracked Hourglass',desc:'A close call slows every enemy for 2 seconds',a:s=>{s.rGlass=true}},
+  {id:'Rfeather',icon:'🪶',name:'Featherweight',desc:'Sidestep comes back 35% faster',a:s=>{s.stepCd=(s.stepCd||1)*.65}},
+  {id:'Rember',icon:'🌋',name:'Ember Heart',desc:'When you are hurt, everything near you loses a quarter of its health',a:s=>{s.rEmber=true}},
+  {id:'Rcrown',icon:'👑',name:'Heavy Crown',desc:'+30% damage, but a fifth less max health',a:s=>{s.mult*=1.3;s.maxHp=Math.round(s.maxHp*.8);G.p.hp=Math.min(G.p.hp,s.maxHp)}},
+  {id:'Rlens',icon:'🔎',name:"Watchmaker's Lens",desc:'Critical hits come twice as often',a:s=>{s.crit=.16}},
+  {id:'Rstone',icon:'⭕',name:'Sealstone',desc:'The seal charges 40% faster and heals twice as much',a:s=>{s.rStone=true}},
+  {id:'Rbell',icon:'🔔',name:'Quiet Bell',desc:'Your ability recharges 20% faster',a:s=>{s.abilCd=.8}},
+  {id:'Rlode',icon:'🧲',name:'Lodestone',desc:'Pickups fly to you from anywhere, and drop 50% more often',a:s=>{s.rLode=true}},
+  {id:'Rtooth',icon:'🦷',name:"Giant's Tooth",desc:'+40% damage to enemies above 80% health',a:s=>{s.rTooth=true}},
+  {id:'Rcandle',icon:'🕯️',name:'Last Candle',desc:'Below 35% health: +50% damage, and you move 15% faster',a:s=>{s.rCandle=true}},
+  {id:'Rroot',icon:'🌳',name:'Deep Roots',desc:'Stand still for a moment and you deal 35% more damage',a:s=>{s.rRoot=true}},
+  {id:'Rchain',icon:'📿',name:'Long Memory',desc:'Combos last twice as long, and every 10 kills in one add 3% damage, up to 30%',a:s=>{s.rChain=true}},
+];
+// Masteries: after wave 7, choose one of two ways your ability changes for the rest of the run.
+const MASTERY={
+  gun:[
+    {id:'Msiege',icon:'💥',name:'Siege Storm',desc:'Every bullet fired during Bullet Storm explodes',a:s=>{s.mSiege=true}},
+    {id:'Mnova',icon:'🌟',name:'Triple Nova',desc:'The ring of bullets fires three times',a:s=>{s.mNova=true}}],
+  sword:[
+    {id:'Mhunt',icon:'🐆',name:'Hunting Dash',desc:'Each enemy the dash kills takes 1 second off its recharge',a:s=>{s.mHunt=true}},
+    {id:'Mcomet',icon:'☄️',name:'Comet Dash',desc:'The dash ends in a blast around you',a:s=>{s.mComet=true}}],
+  tech:[
+    {id:'Mshift',icon:'⏱️',name:'Long Shift',desc:'Overclock lasts 7 seconds instead of 4',a:s=>{s.mShift=true}},
+    {id:'Mfort',icon:'🏯',name:'Field Fortress',desc:'Overclock raises a shield and throws out six mines',a:s=>{s.mFort=true}}],
+  powers:[
+    {id:'Mshat',icon:'🧊',name:'Shatter',desc:'When time starts again, every enemy in sight loses a quarter of its health',a:s=>{s.mShat=true}},
+    {id:'Mborrow',icon:'⌛',name:'Borrowed Time',desc:'Your lightning strikes twice as often while time is stopped',a:s=>{s.mBorrow=true}}],
+  necro:[
+    {id:'Mhost',icon:'⚰️',name:'Great Host',desc:'Grave Call raises six minions instead of three',a:s=>{s.mHost=true}},
+    {id:'Mpyre',icon:'🔥',name:'Pyre',desc:'Minions raised by Grave Call explode when they go',a:s=>{s.mPyre=true}}],
+};
 // Overdrive: the endless card. Fills the pick screen once a build's own cards run low, and multiplies
 // all damage, so it keeps pace with enemy health (x1.15 a wave from wave 10).
 const OVERDRIVE={id:'od',name:'Overdrive',desc:'×1.15 all damage, multiplied in. Stacks forever',max:Infinity,a:s=>{s.mult*=1.15}};
@@ -369,6 +413,8 @@ const NAMES={od:'Overdrive'};
 for(const k in FUSE)for(const u of FUSE[k]){u.max=1;NAMES[u.id]='⚗️ '+u.name}
 for(const k in LEGEND)for(const u of LEGEND[k])NAMES[u.id]='★ '+u.name;
 for(const k in UP)for(const u of UP[k])NAMES[u.id]=u.name;
+for(const u of RELICS){u.max=1;NAMES[u.id]=u.icon+' '+u.name}
+for(const k in MASTERY)for(const u of MASTERY[k]){u.max=1;NAMES[u.id]='◆ '+u.name}
 for(const [,row] of TREE)for(const n of row)NAMES[n.id]=n.name;
 
 const ET={
@@ -391,9 +437,11 @@ const INTRO={spitter:['Spitter','Keeps its distance and shoots'],splitter:['Spli
   bomber:['Bomber','Stops and blows up near you. Kill it first and it blows up on them'],healer:['Healer','Heals enemies around it. Kill it first'],
   bulwark:['Bulwark','Its shield stops most of a hit from the front. Circle round it'],phantom:['Phantom','Fades out and cannot be hit. Move away until it is solid'],drummer:['Drummer','Its beat makes enemies near it faster. Kill it first'],
   seal:['The seal','Stand on it to charge it. When it is full, it erupts'],
+  step:['Sidestep','The small button (or Shift). Slip through a hit and your ability comes back sooner'],
   hz_vent:['Ember vents','Leave the circle before it blows. It burns enemies too'],hz_ice:['Ice bursts','They slow you, and enemies even more'],
   hz_spore:['Spore clouds','They hurt anyone standing in them'],hz_well:['Void wells','They drag everything in, then burst']};
-const foeName=e=>e.type==='boss'?BOSSES[e.bk].name:(/^[aeiou]/.test(e.type)?'an ':'a ')+e.type[0].toUpperCase()+e.type.slice(1);
+const cap=x=>x[0].toUpperCase()+x.slice(1);
+const foeName=e=>e.champ?'the '+CHAMPS[e.champ].name+' '+cap(e.type):e.type==='boss'?BOSSES[e.bk].name:(/^[aeiou]/.test(e.type)?'an ':'a ')+e.type[0].toUpperCase()+e.type.slice(1);
 const BOMB_R=85;
 
 const IDEAS=[
@@ -411,6 +459,10 @@ const IDEAS=[
   'Look for ⚗️ on a card: it tells you which other card it fuses with.',
   'The seal takes half the health of everything near it. Save it for a crowd.',
   'Arena hazards hurt enemies as well. Stand near one and let them walk through it.',
+  'Sidestep into an attack, not away from it: a close call gives your ability a push.',
+  'Deep Roots and Sealstone together: stand on the seal and make them come to you.',
+  'Take the hard road early, while the waves are small, and carry the relic for the whole run.',
+  'Last Candle and Second Wind: how long can you live on the edge?',
 ];
 
 // ---------- settings ----------
@@ -438,8 +490,48 @@ const TWISTS={
   keg:{name:'Powder keg',icon:'💣',desc:'Mostly bombers. Shoot them in the crowd',n:.8,bias:'bomber',from:8},
   gold:{name:'Gold hunt',icon:'👑',desc:'Many gold elites: tough, triple points, more pickups',n:.7,elite:.35,from:9},
   night:{name:'Nightfall',icon:'🌑',desc:'You only see what is close to you',n:.8,from:11},
+  hunt:{name:'The hunt',icon:'🐺',desc:'A champion leads them. It is tough and has a trick of its own',n:.75,from:4},
 };
 function rollTwist(w){if(w<4||w%5===0||R()<.5)return null;const c=Object.keys(TWISTS).filter(k=>TWISTS[k].from<=w);return c[Math.floor(R()*c.length)]}
+// Champions lead a hunt wave: an ordinary enemy grown large, with one trick.
+const CHAMPS={
+  swift:{name:'Swift',tip:'Much faster than it looks'},
+  bursting:{name:'Bursting',tip:'Fires a ring of shots at each quarter of its health'},
+  warding:{name:'Warding',tip:'Enemies near it take half damage'},
+  calling:{name:'Calling',tip:'Keeps calling shards to its side'},
+};
+function spawnChampion(){
+  const ks=Object.keys(CHAMPS),ts=['brute','splitter','runner','grunt'];
+  const k=ks[Math.floor(R()*ks.length)],ty=ts[Math.floor(R()*ts.length)];spawnEnemy(ty);const e=G.en[G.en.length-1];
+  Object.assign(e,{champ:k,elite:true,r:Math.max(22,ET[ty].r*1.5),hp:240*hpScale(G.wave),dmg:16*waveDmg(),pts:250,scrap:10,spd:(k==='swift'?115:58)*(1+Math.min(.9,G.wave*.02)),q:4,callT:3});e.max=e.hp;return e;
+}
+function champAct(e,dt){
+  if(e.champ==='bursting'){const q=Math.ceil(e.hp/e.max*4);if(q<e.q){e.q=q;for(let i=0;i<10;i++)shootE(e,i*Math.PI/5+G.t,140)}}
+  if(e.champ==='calling'&&e.in&&(e.callT-=dt)<=0){e.callT=4.5;if(G.en.length<40)for(let i=0;i<2;i++)G.spawnQ.push(['shard',e.x,e.y]);ring(e.x,e.y,50,ET.shard.color)}
+}
+const WARD_R=150;
+// Roads: twice in every five waves you choose what comes next. The quiet road is always there; the others trade a twist for a reward.
+const REWARDS={
+  relic:{icon:'🏺',name:'a relic',say:'choose one of three relics'},
+  card:{icon:'🃏',name:'an extra upgrade',say:'choose two upgrades instead of one',no:'tech'},
+  deal:{icon:'🎲',name:'2 more redeals',say:'2 more redeals',no:'tech'},
+  scrap:{icon:'⚙️',name:'extra scrap',say:'extra scrap',only:'tech'},
+  ember:{icon:'🔥',name:'8 embers',say:'8 embers for the Forge'},
+  rest:{icon:'❤️',name:'full health',say:'back to full health'},
+};
+const roadWave=w=>w>=4&&(w%5===2||w%5===4);
+function roadOpts(){
+  const w=G.wave+1;reseed(G.wave+8000);
+  const tw=shuffle(Object.keys(TWISTS).filter(k=>TWISTS[k].from<=w)).slice(0,2);
+  const rw=shuffle(Object.keys(REWARDS).filter(k=>k!=='relic'&&REWARDS[k].no!==G.k&&(!REWARDS[k].only||REWARDS[k].only===G.k)));
+  const first=relicPool().length?'relic':rw[1];
+  return ['quiet:',tw[0]+':'+first,tw[1]+':'+rw[0]];
+}
+const relicPool=()=>RELICS.filter(u=>!G.picks[u.id]);
+function giveReward(k){
+  if(k==='relic')G.due=true;if(k==='card')G.extra=1;if(k==='deal')G.rerolls+=2;if(k==='ember')G.emberX+=8;
+  if(k==='scrap')G.scrap+=8+G.wave;if(k==='rest')G.p.hp=G.s.maxHp;
+}
 const BOSSES=[
   {name:'The Warden',color:'#ff2e63',desc:'Fires rings of shots. Slip through the gaps'},
   {name:'The Ram',color:'#ff8c2e',desc:'Lines up, then charges. Step out of the red lane'},
@@ -477,14 +569,14 @@ const waveDmg=()=>(1+.02*(G.wave-1))*(G.wave>20?Math.pow(1.07,G.wave-20):1);
 // health rather than a fixed amount, so it matters as much on wave 30 as on wave 3 and never clears a wave by itself.
 const SEAL_R=78,SEAL_T=13,SEAL_REACH=270;
 function sealStep(dt){
-  const p=G.p,x=W/2,y=H/2;G.onSeal=Math.hypot(p.x-x,p.y-y)<SEAL_R;if(!G.onSeal)return;
+  const p=G.p,x=W/2,y=H/2;G.onSeal=Math.hypot(p.x-x,p.y-y)<SEAL_R;if(!G.onSeal||oath('cold'))return;
   if(!G.toSpawn&&G.en.length<4&&!G.en.some(e=>e.type==='boss'))return; // no farming it by leaving the last enemy alive
-  G.seal+=dt/SEAL_T*(1+.12*forged('seal'))*(rule().seal||1);if(G.seal<1)return;
+  G.seal+=dt/SEAL_T*(1+.12*forged('seal'))*(rule().seal||1)*(G.s.rStone?1.4:1);if(G.seal<1)return;
   G.seal=0;G.sealN++;save.st.erupt++;
   for(const e of G.en){const dx=e.x-x,dy=e.y-y,d=Math.hypot(dx,dy)||1;if(e.dead||d>SEAL_REACH+e.r)continue;
     if(e.type!=='boss'){e.x+=dx/d*45;e.y+=dy/d*45}hurt(e,e.max*(e.type==='boss'?.06:e.elite?.3:.5)/G.s.mult,'seal')}
   G.eb=G.eb.filter(b=>Math.hypot(b.x-x,b.y-y)>SEAL_REACH);
-  heal(G.s.maxHp*.08);const pts=20*G.wave;G.score+=pts;floatTxt(x,y-30,'Seal +'+pts,THEMES[themeOf(G.wave)].glow);
+  heal(G.s.maxHp*(G.s.rStone?.16:.08));const pts=20*G.wave;G.score+=pts;floatTxt(x,y-30,'Seal +'+pts,THEMES[themeOf(G.wave)].glow);
   const c=THEMES[themeOf(G.wave)].glow;ring(x,y,SEAL_REACH,c);ring(x,y,SEAL_REACH*.7,'#ffffff');burst(x,y,c,30);G.fx.push({k:'boom',x,y,r:170,c,t:.35,T:.35});
   if(!SET.calm)G.shake=.25;sfx('big');buzz(40);
 }
@@ -545,7 +637,7 @@ const FORGE=[
 ];
 const forged=id=>G&&G.day?0:save.forge[id]||0;
 const forgeCost=f=>f.cost+(f.step||0)*(save.forge[f.id]||0);
-const embersFor=()=>{const c=G.wave-1;return c<1?0:Math.round(c*1.5+G.bossKills*4+G.untouched)};
+const embersFor=()=>{const c=G.wave-1;return c<1?0:Math.round((c*1.5+G.bossKills*4+G.untouched)*(1+oathPay(G.oaths)))+G.emberX};
 const bestEver=()=>Math.max(0,...Object.values(save.st.best),G?G.wave:0);
 const MEDALS=[
   {id:'boss',icon:'👹',name:'Giant killer',desc:'Beat a boss',e:10,ok:()=>Object.keys(save.st.bosses).length>0},
@@ -563,7 +655,22 @@ const MEDALS=[
   {id:'kills',icon:'💯',name:'Exterminator',desc:'Kill 5,000 enemies in all',e:25,ok:()=>save.st.kills>=5000},
   {id:'day',icon:'📅',name:'Today only',desc:'Finish a daily run',e:10,ok:()=>Object.keys(save.daily).length>0},
   {id:'week',icon:'🗓️',name:'Regular',desc:'Finish a daily run seven days in a row',e:40,ok:()=>streak()>=7},
+  {id:'close',icon:'💨',name:'By a whisker',desc:'Have 15 close calls in one run',e:15,ok:()=>G&&G.closeN>=15},
+  {id:'road',icon:'🛤️',name:'The hard way',desc:'Clear 5 chosen twists in one run',e:20,ok:()=>G&&G.roadN>=5},
+  {id:'relic',icon:'🏺',name:'Collector',desc:'Hold 4 relics at once',e:20,ok:()=>G&&RELICS.filter(u=>G.picks[u.id]).length>=4},
+  {id:'oath',icon:'⛓️',name:'Oathkeeper',desc:'Reach wave 10 with three oaths sworn',e:30,ok:()=>G&&G.oaths.length>=3&&G.wave>=10},
 ];
+// Oaths: chosen on the menu, each makes a run harder and pays more score and embers. Never on in a daily run.
+const OATHS=[
+  {id:'frail',icon:'🩹',name:'Oath of Frailty',desc:'A third less max health',pay:.2},
+  {id:'heavy',icon:'🔨',name:'Oath of Pain',desc:'Everything hurts you 30% more',pay:.2},
+  {id:'swift',icon:'💨',name:'Oath of Haste',desc:'Enemies move 15% faster',pay:.2},
+  {id:'crown',icon:'👑',name:'Oath of Crowns',desc:'Gold elites come from the first wave, and more of them',pay:.2},
+  {id:'cold',icon:'⭕',name:'Oath of Silence',desc:'The seal never charges',pay:.1},
+  {id:'still',icon:'🦶',name:'Oath of Stone',desc:'No sidestep',pay:.15},
+];
+const OATH_WAVE=10,oath=id=>!!G&&!!G.oaths&&G.oaths.includes(id);
+const oathPay=ids=>OATHS.reduce((a,o)=>a+(ids&&ids.includes(o.id)?o.pay:0),0);
 function checkMedals(){const got=MEDALS.filter(m=>!save.medals[m.id]&&m.ok());for(const m of got){save.medals[m.id]=1;save.embers+=m.e}
   if(got.length)toast('🏅 '+got.map(m=>m.name).join(', ')+' · +'+got.reduce((a,m)=>a+m.e,0)+' embers');return got}
 let toastT=null;function toast(t){const b=$('toast');b.textContent=t;b.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>b.classList.remove('on'),3500)}
@@ -576,12 +683,13 @@ const DROPS={
 };
 function dropFrom(e){
   const twist=G.twist==='gold'?2:1;
+  if(e.champ){addDrop(e.x,e.y,G.p.hp<G.s.maxHp*.6?'heart':'rage');return}
   if(e.type==='boss'){addDrop(e.x-22,e.y,'heart');addDrop(e.x+22,e.y,Math.random()<.5?'rage':'charge');return}
-  if(e.type==='shard'||G.drops.length>=3||Math.random()>(e.elite?.2:e.type==='brute'?.07:.022)*twist*(1+.25*forged('luck')))return;
+  if(e.type==='shard'||G.drops.length>=3||Math.random()>(e.elite?.2:e.type==='brute'?.07:.022)*twist*(1+.25*forged('luck'))*(G.s.rLode?1.5:1))return;
   let r=Math.random()*100;for(const k in DROPS)if((r-=DROPS[k].w)<=0){addDrop(e.x,e.y,k);return}
 }
 function addDrop(x,y,k){
-  if(y>H-150/ZOOM){const b=140/ZOOM;x=SET.left?Math.max(x,b):Math.min(x,W-b)} // never under the ability button
+  if(y>H-(oath('still')?150:225)/ZOOM){const b=140/ZOOM;x=SET.left?Math.max(x,b):Math.min(x,W-b)} // never under the ability button
   G.drops.push({k,x:clamp(x,24,W-24),y:clamp(y,130/ZOOM,H-24),life:12})}
 function takeDrop(o){
   o.life=0;const D=DROPS[o.k],p=G.p;
@@ -617,8 +725,9 @@ setInterval(()=>{
 const keys={};
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();keys[k]=true;
   if(e.key===' '&&G&&G.state==='play'&&!G.paused){e.preventDefault();useAbility()}
+  if(e.key==='Shift'&&!e.repeat)sidestep();
   if(e.key==='Escape')togglePause();
-  if(!e.repeat&&G&&(G.state==='pick'||G.state==='legend')){if(k==='r'&&$('reroll'))$('reroll').click();else{const b=document.querySelectorAll('#pick .card')[+k-1];if(b)b.click()}}});
+  if(!e.repeat&&G&&['pick','legend','relic','mastery','road'].includes(G.state)){if(k==='r'&&$('reroll'))$('reroll').click();else{const b=document.querySelectorAll('#pick .card')[+k-1];if(b)b.click()}}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false}); // a key released while the window is unfocused never sends keyup
 let joy=null;
@@ -634,6 +743,7 @@ function inputVec(){
   const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}return {x,y};
 }
 $('abil').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();useAbility()});
+$('step').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();sidestep()});
 $('pauseBtn').addEventListener('click',()=>togglePause());
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.state==='play'&&!G.paused)togglePause()});
 
@@ -646,13 +756,17 @@ function makeGame(k){
     t:0,atkT:0,abilT:0,abilMax:LO[k].cd,abilActive:0,freeze:0,shieldUp:false,shieldT:0,pushT:4,mineT:1,droneA:0,shake:0,dash:null,
     picks:{},scrap:k==='tech'?15:0,revived:false,metT:5,paused:false,state:'play',bonusPts:0,spawnQ:[],introQ:[],introT:-9,waveT:0,
     drops:[],rage:0,aim:-Math.PI/2,recoil:0,slowmo:0,next:null,twist:null,rerolls:2,bossKills:0,best:0,saved:false,
-    seal:0,sealN:0,onSeal:false,haz:[],hazT:4,chill:0,spin:0,dmgBy:{},killer:'',abilUsed:0,day:null,rule:0,rng:null,bossOff:0};
+    seal:0,sealN:0,onSeal:false,haz:[],hazT:4,chill:0,spin:0,dmgBy:{},killer:'',abilUsed:0,day:null,rule:0,rng:null,bossOff:0,
+    stepT:0,stepMax:STEP_CD,roll:null,closeN:0,still:0,nova:0,ward:null,reward:null,road:0,roadN:0,due:false,extra:0,emberX:0,oaths:[]};
   G.p.hp=G.s.maxHp;
 }
-function enterRun(){hideScreens();$('hud').style.display='block';$('abil').style.display='block';$('abil').style.setProperty('--c',G.L.color)}
+function hideHud(){for(const id of['hud','abil','step'])$(id).style.display='none'}
+function enterRun(){hideScreens();$('hud').style.display='block';$('abil').style.display='block';$('step').style.display=oath('still')?'none':'block';$('abil').style.setProperty('--c',G.L.color)}
 function newGame(k){
   makeGame(k);menuK=save.last=k;
-  G.s.maxHp+=8*forged('heart');G.p.hp=G.s.maxHp;G.s.mult*=1+.04*forged('edge');G.rerolls+=forged('dice');if(forged('start'))G.scrap+=k==='tech'?12:0;
+  G.s.maxHp+=8*forged('heart');G.p.hp=G.s.maxHp;G.s.mult*=1+.04*forged('edge');
+  if(bestEver()>=OATH_WAVE)G.oaths=OATHS.filter(o=>save.oaths.includes(o.id)).map(o=>o.id);if(oath('frail'))G.p.hp=G.s.maxHp=Math.round(G.s.maxHp*.67);
+  G.rerolls+=forged('dice');if(forged('start'))G.scrap+=k==='tech'?12:0;
   // The bosses come in their listed order until you have met the first three, then each run starts somewhere else in the list.
   if(bestEver()>15)G.bossOff=Math.floor(Math.random()*BOSSES.length);
   enterRun();
@@ -666,10 +780,11 @@ function startWave(){
   G.wave++;reseed(G.wave);G.twist=G.next;G.next=null;const T=TWISTS[G.twist];
   G.toSpawn=Math.round((6+G.wave*4)*(T?T.n:1)*(rule().n||1));G.haz=[];G.hazT=4;G.chill=0;introOnce('seal');G.spawnT=.6;G.hitThisWave=false;G.state='play';G.waveT=G.t;
   hideScreens();fadeDecals();
-  placeSentries();
+  placeSentries();G.ward=null;G.roll=null;G.nova=0;if(G.wave>=2)introOnce('step');
   if(G.s.shield)G.shieldUp=true;
   if(G.wave%5===0){const n=G.wave>=20?2:1;for(let i=0;i<n;i++)spawnEnemy('boss',null,bossKind(G.wave,i));sfx('boss');buzz([60,40,60]);
     banner(n>1?'Two bosses':BOSSES[bossKind(G.wave,0)].name,n>1?'Wave '+G.wave:BOSSES[bossKind(G.wave,0)].desc)}
+  else if(G.twist==='hunt'){const e=spawnChampion();if(e.champ==='warding')G.ward=e;banner('🐺 '+cap(foeName(e)),CHAMPS[e.champ].tip)}
   else if(T)banner(T.icon+' '+T.name,'Wave '+G.wave+' · '+T.desc);
   else banner('Wave '+G.wave,G.wave===1?'Drag anywhere to move':G.wave%5===1?THEMES[themeOf(G.wave)].name:'');
 }
@@ -680,15 +795,15 @@ function placeSentries(){
     G.sent.push({x:clamp(p.x+Math.cos(a)*R,m,W-m),y:clamp(p.y+Math.sin(a)*R,m,H-m),t:i*.15,a:0})}
 }
 // Linear until wave 10, then compounding, and a little steeper after 25 so that it outruns Overdrive and a run ends.
-function hpScale(w){return (1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)*(w>25?Math.pow(1.05,w-25):1)}
+function hpScale(w){return (1+.13*(w-1))*(w>10?Math.pow(1.15,w-10):1)*(w>25?Math.pow(1.08,w-25):1)}
 function spawnEnemy(type,at,bk){
   const T=ET[type],rr=at?Math.random:R,side=Math.floor(rr()*4),m=30;let x,y;
   if(INTRO[type])introOnce(type);
   if(at){x=at.x+rnd(-8,8);y=at.y+rnd(-8,8)}
   else{const q=rr();if(side===0){x=q*W;y=-m}else if(side===1){x=W+m;y=q*H}else if(side===2){x=q*W;y=H+m}else{x=-m;y=q*H}}
   let hp=T.hp*hpScale(G.wave);
-  const elite=type!=='boss'&&type!=='shard'&&rr()<clamp((G.wave-11)*.025,0,.3)+((TWISTS[G.twist]||{}).elite||0)+(rule().elite||0),em=elite?2.5:1;hp*=em;
-  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02))*((TWISTS[G.twist]||{}).spd||1)*(rule().spd||1),bk:bk||0,face:Math.atan2(G.p.y-y,G.p.x-x),fade:0,fadeT:rnd(1.6,3),haste:0,dmg:T.dmg*(elite?1.5:1)*waveDmg(),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
+  const elite=type!=='boss'&&type!=='shard'&&rr()<clamp((G.wave-11)*.025,0,.3)+((TWISTS[G.twist]||{}).elite||0)+(rule().elite||0)+(oath('crown')?.15:0),em=elite?2.5:1;hp*=em;
+  G.en.push({type,elite,x,y,r:T.r*(elite?1.3:1),hp,max:hp,spd:T.spd*(1+Math.min(.9,G.wave*.02))*((TWISTS[G.twist]||{}).spd||1)*(rule().spd||1)*(oath('swift')?1.15:1),bk:bk||0,face:Math.atan2(G.p.y-y,G.p.x-x),fade:0,fadeT:rnd(1.6,3),haste:0,dmg:T.dmg*(elite?1.5:1)*waveDmg(),pts:T.pts*(elite?3:1),scrap:T.scrap*(elite?3:1),color:T.color,shootT:rnd(1,2.5),slow:0,flash:0,dead:false,fuse:0,in:!!at});
 }
 function pickType(){
   const w=G.wave,pool=[['grunt',10]],tb=(TWISTS[G.twist]||{}).bias;
@@ -712,18 +827,24 @@ function onScreen(e){return e.x>-e.r*.3&&e.x<W+e.r*.3&&e.y>-e.r*.3&&e.y<H+e.r*.3
 function nearest(x,y,max,ex){let best=null,bd=max*max;for(const e of G.en){if(e.dead||e.fade>0||(ex&&ex.has(e))||!onScreen(e))continue;const dx=e.x-x,dy=e.y-y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=e}}return best}
 const comboMult=()=>1+Math.min(4,Math.floor(G.combo/10)*.5);
 function heal(n){G.p.hp=Math.min(G.s.maxHp,G.p.hp+n)}
+function relicMult(e){
+  const s=G.s,p=G.p;let m=1;
+  if(s.rTooth&&e.hp>e.max*.8)m*=1.4;if(s.rCandle&&p.hp<s.maxHp*.35)m*=1.5;if(s.rRoot&&G.still>.5)m*=1.35;if(s.rChain)m*=1+Math.min(.3,Math.floor(G.combo/10)*.03);
+  if(G.ward&&!G.ward.dead&&e!==G.ward&&Math.hypot(G.ward.x-e.x,G.ward.y-e.y)<WARD_R+e.r)m*=.5;
+  return m;
+}
 // src: what did it, for the end-of-run breakdown. fx,fy: where the hit came from, which only a Bulwark's shield cares about.
 function hurt(e,d,src,fx,fy){
   if(e.dead||e.fade>0)return;
   if(e.type==='bulwark'&&fx!==undefined&&Math.abs(wrapA(Math.atan2(fy-e.y,fx-e.x)-e.face))<1.05){d*=.3;if(G.fx.length<300)G.fx.push({k:'ring',x:e.x+Math.cos(e.face)*e.r,y:e.y+Math.sin(e.face)*e.r,r:9,c:'#dce8f5',t:.15,T:.15})}
   // d is tiny for the per-frame burn of Fire Aura: no crits or white flash for that
-  const crit=d>=3&&Math.random()<.08,v=d*G.s.mult*(G.s.slayer&&(e.elite||e.type==='boss')?G.s.slayer:1)*(G.rage>0?2:1)*(rule().out||1)*(crit?2:1);
+  const crit=d>=3&&Math.random()<(G.s.crit||.08),v=d*G.s.mult*relicMult(e)*(G.s.slayer&&(e.elite||e.type==='boss')?G.s.slayer:1)*(G.rage>0?2:1)*(rule().out||1)*(crit?2:1);
   G.dmgBy[src]=(G.dmgBy[src]||0)+Math.min(v,e.hp);e.hp-=v;if(d>=3)e.flash=.07;dmgTxt(e,v,crit);
   if(src==='sword'&&G.s.lifesteal)heal(G.s.lifesteal);
-  if(e.hp<=0)kill(e,src);
+  if(e.hp<=0){if(src==='ability'&&G.dash&&G.s.mHunt)G.abilT=Math.max(.3,G.abilT-1);kill(e,src)}
 }
 function kill(e,src){
-  e.dead=true;G.kills++;save.st.kills++;if(e.type==='boss')save.st.bosses[e.bk]=1;G.combo++;G.comboT=2.5;G.best=Math.max(G.best,G.combo);
+  e.dead=true;G.kills++;save.st.kills++;if(e.type==='boss')save.st.bosses[e.bk]=1;G.combo++;G.comboT=G.s.rChain?5:2.5;G.best=Math.max(G.best,G.combo);
   const pts=Math.round(e.pts*comboMult()*(src==='ability'?2:1));
   G.score+=pts;if(G.k==='tech'&&Math.random()<G.s.scrapChance)G.scrap+=e.scrap;
   const col=e.type==='boss'?BOSSES[e.bk].color:e.color;burst(e.x,e.y,col,e.type==='boss'?50:9);splat(e.x,e.y,col,e.r*1.5);dropFrom(e);
@@ -738,6 +859,8 @@ function kill(e,src){
     if(e.type!=='boss'&&G.min.filter(m=>!m.temp).length<G.s.maxMin&&(Math.random()<G.s.raise||G.s.reap&&src==='necro'))raise(e.x,e.y,false);
   }
 }
+// A share of an enemy's own health, whatever your damage bonuses are; bosses lose the smaller share.
+const share=(e,f,b)=>e.max*(e.type==='boss'?b:e.elite?f*.6:f)/G.s.mult;
 // A minion rises where an enemy fell. Its health grows with the wave so late enemies don't one-shot it.
 function raise(x,y,temp){
   const hp=G.s.mHp*(1+.06*(G.wave-1));
@@ -750,15 +873,31 @@ function detonate(e){
   for(const m of G.min)if(Math.hypot(m.x-e.x,m.y-e.y)<BOMB_R+m.r)m.hp-=e.dmg;
   const p=G.p;if(Math.hypot(p.x-e.x,p.y-e.y)<BOMB_R+p.r)damagePlayer(e.dmg,foeName(e));
 }
+// Sidestep: every loadout has it. A hit that would have landed while you slip through is a close call, once per sidestep.
+const STEP_CD=4;
+function sidestep(){
+  if(!G||G.state!=='play'||G.paused||G.stepT>0||G.dash||oath('still'))return;
+  const p=G.p;let x=p.fx,y=p.fy;
+  if(!p.moving){const t=nearest(p.x,p.y,260);if(t){const d=Math.hypot(p.x-t.x,p.y-t.y)||1;x=(p.x-t.x)/d;y=(p.y-t.y)/d}} // standing still: away from the nearest enemy
+  G.roll={t:.2,vx:x*680,vy:y*680,close:false};G.stepT=G.stepMax=STEP_CD*(G.s.stepCd||1);sfx('step');buzz(10);
+}
+function closeCall(){
+  const p=G.p;G.roll.close=true;G.closeN++;if(G.abilT>0)G.abilT=Math.max(0,G.abilT-2);
+  G.score+=10*G.wave;floatTxt(p.x,p.y-28,'Close call!','#dfe7f3');ring(p.x,p.y,54,'#dfe7f3');sfx('close');if(!SET.calm)G.slowmo=Math.max(G.slowmo,.12);
+  if(G.s.rGlass){for(const e of G.en)e.slow=Math.max(e.slow,2);ring(p.x,p.y,Math.max(W,H)*.6,'#a0e9ff')}
+}
 function damagePlayer(d,who){
   const p=G.p;if(p.inv>0||G.dash||G.state!=='play')return false;
+  if(G.roll){if(!G.roll.close)closeCall();return false}
   if(G.shieldUp){G.shieldUp=false;G.shieldT=G.s.shieldCd;p.inv=.4;sfx('shield');buzz(15);ring(p.x,p.y,40,'#95e06c');
-    if(G.s.shock)explode(p.x,p.y,140,40,'shock');if(G.s.aegis)for(let i=0;i<6;i++){const a=i*Math.PI/3;G.mines.push({x:clamp(p.x+Math.cos(a)*62,12,W-12),y:clamp(p.y+Math.sin(a)*62,12,H-12),arm:.2})}return true}
-  p.hp-=d*(rule().in||1);if(who)G.killer=who;p.inv=.55;G.hitThisWave=true;sfx('hurt');buzz(30);G.shake=.2;G.combo=0;G.comboT=0;
+    if(G.s.shock)explode(p.x,p.y,140,40,'shock');if(G.s.aegis)mineRing();return true}
+  p.hp-=d*(rule().in||1)*(oath('heavy')?1.3:1);if(who)G.killer=who;p.inv=.55;G.hitThisWave=true;sfx('hurt');buzz(30);G.shake=.2;G.combo=0;G.comboT=0;
   if(p.hp<=0&&G.s.revive&&!G.revived){G.revived=true;p.hp=G.s.maxHp*.5;p.inv=1.5;G.eb=[];ring(p.x,p.y,120,'#ffd166');banner('Second Wind','')}
-  if(p.hp<=0){p.hp=0;gameOver()}
+  if(p.hp<=0){p.hp=0;gameOver();return true}
+  if(G.s.rEmber){ring(p.x,p.y,150,'#ff8c42');G.fx.push({k:'boom',x:p.x,y:p.y,r:120,c:'#ff8c42',t:.3,T:.3});for(const e of G.en)if(!e.dead&&Math.hypot(e.x-p.x,e.y-p.y)<150+e.r)hurt(e,share(e,.25,.03),'relic')}
   return true;
 }
+function mineRing(){const p=G.p;for(let i=0;i<6;i++){const a=i*Math.PI/3;G.mines.push({x:clamp(p.x+Math.cos(a)*62,12,W-12),y:clamp(p.y+Math.sin(a)*62,12,H-12),arm:.2})}}
 function shoot(x,y,a,o){if(o.src!=='sword')sfx('shot');const sp=o.spd||600;G.bul.push(Object.assign({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:4,life:1.3,pierce:0,bounce:0,splash:0,color:'#fff',src:'gun'},o,{hit:new Set(o.skip||[])}))}
 function shootE(e,a,sp){sfx('spit');G.eb.push({x:e.x,y:e.y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,r:5,dmg:(e.type==='boss'?11:8)*waveDmg(),life:4,who:foeName(e)})}
 function explode(x,y,r,dmg,src){sfx('boom');for(const e of G.en){if(e.dead)continue;if(Math.hypot(e.x-x,e.y-y)<r+e.r)hurt(e,dmg,src)}ring(x,y,r,'#ffb703');G.fx.push({k:'boom',x,y,r,c:'#ff9f1c',t:.22,T:.22});if(r>=60)splat(x,y,'#3a2a20',r*.5)}
@@ -786,14 +925,14 @@ const ATTACK={
       for(let j=i+1;j<G.min.length;j++){const o=G.min[j],ox=o.x-m.x,oy=o.y-m.y,rr=o.r+m.r,od=Math.hypot(ox,oy)||.01;if(od<rr){const f=(rr-od)/2;m.x-=ox/od*f;m.y-=oy/od*f;o.x+=ox/od*f;o.y+=oy/od*f}}
       m.x=clamp(m.x,m.r,W-m.r);m.y=clamp(m.y,m.r,H-m.r);
     }
-    for(const m of G.min)if(m.hp<=0){if(s.undying&&!m.temp&&!m.up){m.up=true;m.hp=m.max*.6;m.hitT=1;ring(m.x,m.y,24,'#9ef0c8');continue}m.gone=true;burst(m.x,m.y,'#b8c0ff',8);if(s.corpse&&!m.temp)explode(m.x,m.y,65,s.mDmg*3,'minion')}
+    for(const m of G.min)if(m.hp<=0){if(s.undying&&!m.temp&&!m.up){m.up=true;m.hp=m.max*.6;m.hitT=1;ring(m.x,m.y,24,'#9ef0c8');continue}m.gone=true;burst(m.x,m.y,'#b8c0ff',8);if(s.corpse&&!m.temp)explode(m.x,m.y,65,s.mDmg*3,'minion');if(s.mPyre&&m.temp)explode(m.x,m.y,85,s.mDmg*5,'ability')}
     G.min=G.min.filter(m=>!m.gone);
   },
   gun(dt,fast){
     const p=G.p,s=G.s;G.atkT-=dt*(fast?3:1);if(s.spin)G.spin=Math.max(0,G.spin-dt*.5);
     if(G.atkT>0)return;const t=nearest(p.x,p.y,480);if(!t)return;
     G.atkT=s.rate;if(s.spin){G.atkT/=1+G.spin;G.spin=Math.min(1,G.spin+G.atkT*.75)}aimAt(t);const a=G.aim;
-    for(let i=0;i<s.shots;i++){const aa=a+(i-(s.shots-1)/2)*.13,o={dmg:s.dmg,pierce:s.pierce,bounce:s.bounce,spd:s.bspd,home:!!s.homing,splash:s.splash||0,split:!!s.splinter,color:fast?'#ffd166':'#fff3b0',src:fast?'ability':'gun'};
+    for(let i=0;i<s.shots;i++){const aa=a+(i-(s.shots-1)/2)*.13,o={dmg:s.dmg,pierce:s.pierce,bounce:s.bounce,spd:s.bspd,home:!!s.homing,splash:Math.max(s.splash||0,fast&&s.mSiege?45:0),split:!!s.splinter,color:fast?'#ffd166':'#fff3b0',src:fast?'ability':'gun'};
       shoot(p.x,p.y,aa,o);if(s.back)shoot(p.x,p.y,aa+Math.PI,o)}
   },
   sword(dt){
@@ -824,7 +963,7 @@ const ATTACK={
     if(s.mines&&p.moving){G.mineT-=dt*k*s.mines;if(G.mineT<=0){G.mineT=1.6;if(G.mines.length<10)G.mines.push({x:p.x,y:p.y,arm:.6})}}
   },
   powers(dt){
-    const p=G.p,s=G.s;G.atkT-=dt;
+    const p=G.p,s=G.s;G.atkT-=dt*(s.mBorrow&&G.freeze>0?2:1);
     if(G.atkT<=0){const first=nearest(p.x,p.y,330);if(first){G.atkT=s.zap;aimAt(first);const hit=new Set(),pts=[[p.x,p.y]];let cur=first;
       for(let j=0;j<=s.jumps&&cur;j++){hit.add(cur);const from=pts[pts.length-1];pts.push([cur.x,cur.y]);if(s.frost)cur.slow=1.5;hurt(cur,s.dmg,'power',from[0],from[1]);cur=nearest(cur.x,cur.y,170,hit)}
       G.fx.push({k:'bolt',pts,t:.15,T:.15,c:s.frost?'#a0e9ff':'#e0aaff'});sfx('zap')}}
@@ -835,17 +974,18 @@ const ATTACK={
   },
 };
 
+function novaRing(){const p=G.p,s=G.s;for(let i=0;i<24;i++)shoot(p.x,p.y,i*Math.PI/12,{dmg:s.dmg*1.5,pierce:2,splash:s.mSiege?40:0,spd:520,color:'#ffd166',src:'ability'})}
 function useAbility(){
   if(!G||G.state!=='play'||G.paused||G.abilT>0)return;
   const p=G.p,s=G.s;
-  if(G.k==='gun'){G.abilActive=3;G.abilMax=LO.gun.cd;for(let i=0;i<24;i++)shoot(p.x,p.y,i*Math.PI/12,{dmg:s.dmg*1.5,pierce:2,spd:520,color:'#ffd166',src:'ability'})}
+  if(G.k==='gun'){G.abilActive=3;G.abilMax=LO.gun.cd;novaRing();if(s.mNova)G.nova=.9}
   if(G.k==='sword'){let dx=p.fx,dy=p.fy;if(!p.moving){const t=nearest(p.x,p.y,400);if(t){const d=Math.hypot(t.x-p.x,t.y-p.y)||1;dx=(t.x-p.x)/d;dy=(t.y-p.y)/d}}
     G.dash={t:.2,vx:dx*950,vy:dy*950,hit:new Set()};G.abilMax=s.dashCd}
-  if(G.k==='tech'){G.abilActive=4;G.abilMax=LO.tech.cd;ring(p.x,p.y,60,'#95e06c');if(G.sent.length){placeSentries();for(const st of G.sent)ring(st.x,st.y,24,'#95e06c')}if(s.orbital){const dm=30+G.wave*6;for(const e of G.en)if(!e.dead&&onScreen(e)){ring(e.x,e.y,30,'#9ef01a');hurt(e,dm,'ability')}}}
+  if(G.k==='tech'){G.abilActive=s.mShift?7:4;if(s.mFort){G.shieldUp=true;mineRing()}G.abilMax=LO.tech.cd;ring(p.x,p.y,60,'#95e06c');if(G.sent.length){placeSentries();for(const st of G.sent)ring(st.x,st.y,24,'#95e06c')}if(s.orbital){const dm=30+G.wave*6;for(const e of G.en)if(!e.dead&&onScreen(e)){ring(e.x,e.y,30,'#9ef01a');hurt(e,dm,'ability')}}}
   if(G.k==='powers'){G.freeze=3.5;G.abilMax=LO.powers.cd;ring(p.x,p.y,Math.max(W,H),'#a0e9ff')}
   if(G.k==='necro'){G.abilActive=5;G.abilMax=LO.necro.cd;ring(p.x,p.y,90,'#b8c0ff');for(const m of G.min)m.hp=m.max;
-    for(let i=0;i<3;i++){const a=i*2.09+rnd(0,1);raise(clamp(p.x+Math.cos(a)*40,20,W-20),clamp(p.y+Math.sin(a)*40,20,H-20),true)}}
-  G.abilT=G.abilMax;G.abilUsed++;sfx('abil');buzz(20);
+    for(let i=0,n=s.mHost?6:3;i<n;i++){const a=i*TAU/n+rnd(0,1);raise(clamp(p.x+Math.cos(a)*40,20,W-20),clamp(p.y+Math.sin(a)*40,20,H-20),true)}}
+  G.abilMax*=s.abilCd||1;G.abilT=G.abilMax;G.abilUsed++;sfx('abil');buzz(20);
 }
 
 function update(dt){
@@ -853,20 +993,23 @@ function update(dt){
   const fast=G.abilActive>0;
   if(G.abilActive>0)G.abilActive-=dt;
   if(G.abilT>0)G.abilT-=dt;
-  if(G.freeze>0)G.freeze-=dt;
+  if(G.freeze>0){G.freeze-=dt;if(G.freeze<=0&&s.mShat){sfx('big');ring(p.x,p.y,Math.max(W,H)*.6,'#a0e9ff');for(const e of G.en)if(!e.dead&&onScreen(e))hurt(e,share(e,.25,.04),'ability')}}
+  if(G.nova>0){const n=Math.ceil(G.nova/.45);G.nova-=dt;if(Math.ceil(G.nova/.45)<n)novaRing()}
   if(p.inv>0)p.inv-=dt;
   if(G.shake>0)G.shake-=dt;
   if(G.comboT>0){G.comboT-=dt;if(G.comboT<=0)G.combo=0}
   // movement
   if(G.dash){G.dash.t-=dt;p.x+=G.dash.vx*dt;p.y+=G.dash.vy*dt;
     for(const e of G.en){if(!e.dead&&!G.dash.hit.has(e)&&Math.hypot(e.x-p.x,e.y-p.y)<e.r+p.r+16){G.dash.hit.add(e);hurt(e,s.dmg*1.5,'ability')}}
-    G.aim=Math.atan2(G.dash.vy,G.dash.vx);if(G.dash.t<=0)G.dash=null}
-  else{const v=inputVec();const sp=s.speed*(G.chill>0?.55:1);p.x+=v.x*sp*dt;p.y+=v.y*sp*dt;if(v.x||v.y){const m=Math.hypot(v.x,v.y);p.fx=v.x/m;p.fy=v.y/m;p.moving=true}else p.moving=false}
+    G.aim=Math.atan2(G.dash.vy,G.dash.vx);if(G.dash.t<=0){G.dash=null;if(s.mComet)explode(p.x,p.y,130,s.dmg*3,'ability')}}
+  else if(G.roll){G.roll.t-=dt;p.x+=G.roll.vx*dt;p.y+=G.roll.vy*dt;p.moving=true;if(G.roll.t<=0)G.roll=null}
+  else{const v=inputVec();const sp=s.speed*(G.chill>0?.55:1)*(s.rCandle&&p.hp<s.maxHp*.35?1.15:1);p.x+=v.x*sp*dt;p.y+=v.y*sp*dt;if(v.x||v.y){const m=Math.hypot(v.x,v.y);p.fx=v.x/m;p.fy=v.y/m;p.moving=true}else p.moving=false}
   p.x=clamp(p.x,p.r,W-p.r);p.y=clamp(p.y,p.r,H-p.r);
+  G.still=p.moving||G.dash?0:G.still+dt;if(G.stepT>0)G.stepT-=dt;
   if(G.recoil>0)G.recoil=Math.max(0,G.recoil-dt*7);if(G.rage>0)G.rage-=dt;if(G.chill>0)G.chill-=dt;
   if(G.aimT>0)G.aimT-=dt;else if(p.moving)G.aim+=wrapA(Math.atan2(p.fy,p.fx)-G.aim)*Math.min(1,dt*10);
   if(s.regen)heal(s.regen*dt);
-  for(const o of G.drops){o.life-=dt;const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy)||1;if(d<95*(1+forged('reach'))){o.x+=dx/d*260*dt;o.y+=dy/d*260*dt}if(o.life>0&&d<p.r+16)takeDrop(o)}
+  for(const o of G.drops){o.life-=dt;const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy)||1;if(d<(G.s.rLode?9999:95*(1+forged('reach')))){o.x+=dx/d*260*dt;o.y+=dy/d*260*dt}if(o.life>0&&d<p.r+16)takeDrop(o)}
   G.drops=G.drops.filter(o=>o.life>0);
   // spawning
   if(G.toSpawn>0){G.spawnT-=dt;if(G.spawnT<=0){spawnEnemy(pickType());G.toSpawn--;G.spawnT=Math.max(.22,1.1-G.wave*.06)*rnd(.6,1.4)*((TWISTS[G.twist]||{}).gap||1)}}
@@ -880,6 +1023,7 @@ function update(dt){
     if(e.flash>0)e.flash-=dt;if(e.slow>0)e.slow-=dt;
     const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy)||1;
     if(!frozen){
+      if(e.champ)champAct(e,dt);
       let sp=e.fuse>0?0:e.spd*(e.slow>0?.45:1)*(e.haste>0?1.35:1);if(e.haste>0)e.haste-=dt;let ux=dx/d,uy=dy/d;
       // Necromancer: a minion closer than you draws the attack, so the army shields you. Bosses ignore them.
       if(G.min.length&&e.type!=='boss'){let bm=null,bd=d;for(const m of G.min){const md=Math.hypot(m.x-e.x,m.y-e.y);if(md<bd){bd=md;bm=m}}
@@ -969,7 +1113,8 @@ function waveClear(){
   if(!G.hitThisWave){const u=250*G.wave;G.score+=u;G.untouched++;sub+=' · untouched +'+u}
   if(G.k==='tech'){const sc=3+Math.floor(G.wave/2)+G.s.waveScrap;G.scrap+=sc;sub+=' · +'+sc+' scrap'}
   if(G.twist){const b=150*G.wave;G.score+=b;sub+=' · '+TWISTS[G.twist].name+' +'+b;save.st.twists[G.twist]=1}
-  reseed(G.wave+5000);G.next=rollTwist(G.wave+1);G.twist=null;G.haz=[];
+  if(G.reward){giveReward(G.reward);G.roadN++;sub+=' · '+REWARDS[G.reward].icon+' '+REWARDS[G.reward].name;G.reward=null}
+  reseed(G.wave+5000);G.next=roadWave(G.wave+1)?null:rollTwist(G.wave+1);G.twist=null;G.haz=[];G.ward=null;G.roll=null;
   for(const o of G.drops)takeDrop(o);G.drops=[]; // whatever is still on the floor is yours, a boss's drops above all
   heal(G.s.maxHp*.25);G.bul=[];G.eb=[];sfx('clear');
   G.min=G.min.filter(m=>!m.temp);for(const m of G.min)m.hp=m.max; // the standing army rests between waves
@@ -999,13 +1144,13 @@ function buildText(){const ks=Object.keys(G.picks);if(!ks.length)return 'nothing
 function nextNote(){
   const w=G.wave+1,T=TWISTS[G.next];
   if(w%5===0){const n=w>=20?2:1,B=BOSSES[bossKind(w,0)];return '<div class="note gold"><b>Next: wave '+w+', '+(n>1?'two bosses':B.name)+'</b><br>'+(n>1?B.name+' and '+BOSSES[bossKind(w,1)].name:B.desc)+'.</div>'}
-  if(T)return '<div class="note gold"><b>Next: wave '+w+', '+T.icon+' '+T.name+'</b><br>'+T.desc+'. Clear it for +'+(150*w).toLocaleString()+'.</div>';
+  if(T)return '<div class="note gold"><b>Next: wave '+w+', '+T.icon+' '+T.name+'</b><br>'+T.desc+'. Clear it for +'+(150*w).toLocaleString()+(G.reward?' and '+REWARDS[G.reward].name:'')+'.</div>';
   return '<div class="note"><b>Next: wave '+w+'</b></div>';
 }
 
 // A run is saved at every between-wave screen, so a closed tab or a phone call never loses more than one wave.
 // The offered cards are saved too: reloading does not deal new ones.
-const RUNKEYS=['k','s','wave','score','kills','untouched','picks','scrap','revived','next','rerolls','bossKills','best','shieldUp','seal','sealN','dmgBy','abilUsed','day','rule','bossOff'];
+const RUNKEYS=['k','s','wave','score','kills','untouched','picks','scrap','revived','next','rerolls','bossKills','best','shieldUp','seal','sealN','dmgBy','abilUsed','day','rule','bossOff','closeN','reward','road','roadN','due','extra','emberX','oaths'];
 const slot=()=>G.day?'runD':'run'; // a daily run and an ordinary one are kept apart, so neither overwrites the other
 function checkpoint(stage,offer){
   if(!G.wave)return;
@@ -1018,10 +1163,38 @@ function resumeRun(where){
   for(const k of RUNKEYS)if(c[k]!==undefined&&c[k]!==null)G[k]=c[k];
   G.next=c.next;G.saved=true;G.p.hp=c.hp;G.min=c.min.map((m,i)=>({x:W/2+Math.cos(i)*40,y:H/2+Math.sin(i)*40,r:m.r,hp:m.hp,max:m.max,atkT:0,hitT:0,temp:false,life:0}));
   enterRun();
-  if(c.stage==='tree')openTree();else if(c.stage==='legend')openLegend(c.offer);else openPick(c.offer);
+  if(c.stage==='tree')openTree();else if(c.stage==='legend')openLegend(c.offer);else if(c.stage==='relic')openRelic(c.offer);else if(c.stage==='mastery')openMastery();else if(c.stage==='road')openRoad(c.offer);else openPick(c.offer);
 }
 function nextScreen(){if(G.k==='tech')openTree();else openPick()}
-function afterWave(){if(G.wave%5===0&&legendOpts().length)openLegend();else nextScreen()}
+// After a wave, in order: boss reward, a relic you won, the mastery, the road ahead, then upgrades. from: where to pick up.
+function afterWave(from){
+  from=from||0;
+  if(from<1&&G.wave%5===0&&legendOpts().length)return openLegend();
+  if(from<2&&G.due&&relicPool().length)return openRelic();
+  if(G.wave>=7&&!MASTERY[G.k].some(u=>G.picks[u.id]))return openMastery();
+  if(roadWave(G.wave+1)&&G.road!==G.wave+1)return openRoad();
+  nextScreen();
+}
+// One screen, a few cards, take one. The offer is saved, so reloading does not deal a new one.
+function choose(state,ids,title,sub,cards,take){
+  G.state=state;checkpoint(state,ids);
+  const el=$('pick');el.innerHTML='<div class="wrap" style="--c:'+G.L.color+'"><div class="grow"></div><h2>'+title+'</h2><p class="sub">'+sub+'</p>'+cards+(G.wave?'<div class="note"><b>Your build:</b> '+esc(buildText())+'</div>':'')+'</div>';show('pick');
+  el.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>take(+b.dataset.l));
+}
+function openRelic(ids){
+  let opts;if(ids)opts=RELICS.filter(u=>ids.includes(u.id));else{reseed(G.wave+8500);opts=shuffle(relicPool()).slice(0,3)}
+  choose('relic',opts.map(u=>u.id),'🏺 Choose a relic','You keep it for the whole run.',opts.map((u,i)=>cardHtml(u,i,'data-l','relic')).join(''),i=>{const u=opts[i];u.a(G.s);G.picks[u.id]=1;G.due=false;checkMedals();afterWave(2)});
+}
+function openMastery(){
+  const opts=MASTERY[G.k];
+  choose('mastery',null,'◆ Master '+G.L.ability,'Choose how it changes, for the rest of the run.',opts.map((u,i)=>cardHtml(u,i,'data-l','mast')).join(''),i=>{const u=opts[i];u.a(G.s);G.picks[u.id]=1;afterWave(2)});
+}
+function openRoad(ids){
+  const w=G.wave+1,opts=ids||roadOpts();
+  const card=(o,i)=>{const [tw,rw]=o.split(':'),T=TWISTS[tw],q=REWARDS[rw];
+    return '<button class="card'+(T?' gold':'')+'" data-l="'+i+'"><div class="ic">'+(T?T.icon:'🌤️')+'</div><div><div class="t"><span>'+(T?T.name:'The quiet road')+'</span></div><div class="d">'+(T?T.desc:'An ordinary wave, and no reward')+'</div>'+(T?'<div class="dl">'+q.icon+' Clear it: '+q.say+', +'+(150*w).toLocaleString()+' score</div>':'')+'</div></button>'};
+  choose('road',opts,'Choose your road','Wave '+w+' is yours to pick. Harder roads pay.',opts.map(card).join(''),i=>{const [tw,rw]=opts[i].split(':');G.road=w;G.next=TWISTS[tw]?tw:null;G.reward=rw||null;nextScreen()});
+}
 const legendPool=()=>LEGEND[G.k].concat(LEGEND.common);
 function legendOpts(){reseed(G.wave+6000);return shuffle(legendPool().filter(u=>!G.picks[u.id])).slice(0,3)}
 // The fusion a card leads to, so a build can be aimed at one.
@@ -1029,6 +1202,7 @@ function fuseHint(id){for(const f of FUSE[G.k]||[]){if(!f.need.includes(id)||G.p
   return '<div class="fx">⚗️ '+(G.picks[o]?'Completes '+f.name:'With '+NAMES[o]+': '+f.name)+'</div>'}return ''}
 function cardHtml(u,i,attr,gold){
   const lv=G.picks[u.id]||0,inf=u.max===Infinity,d=delta(u);
+  if(gold==='relic'||gold==='mast')return '<button class="card '+gold+'" '+attr+'="'+i+'"><div class="ic">'+u.icon+'</div><div><div class="t"><span>'+esc(u.name)+'</span></div><div class="d">'+esc(u.desc)+'</div>'+(d?'<div class="dl">'+d+'</div>':'')+'</div></button>';
   if(u.need)return '<button class="card fuse" '+attr+'="'+i+'"><div class="ic">'+ICON[u.id]+'</div><div><div class="t"><span>'+esc(u.name)+'</span><span class="tag">⚗️ fusion</span></div><div class="d">'+esc(u.desc)+'</div><div class="fx">'+u.need.map(x=>NAMES[x]).join(' + ')+'</div></div></button>';
   return '<button class="card'+(gold||inf?' gold':'')+'" '+attr+'="'+i+'"><div class="ic">'+(ICON[u.id]||'✨')+'</div><div><div class="t"><span>'+esc(u.name)+'</span>'+
     (inf?'<span class="tag">∞'+(lv?' ×'+lv:'')+'</span>':gold?'<span class="tag">★ once</span>':lv?'':'<span class="tag">new</span>')+'</div><div class="d">'+esc(u.desc)+'</div>'+(d?'<div class="dl">'+d+'</div>':'')+(gold?'':fuseHint(u.id))+
@@ -1040,7 +1214,7 @@ function openLegend(ids){
   let h='<div class="wrap"><div class="grow"></div><h2>★ Boss reward</h2><p class="sub">Take one. Each can only be taken once per run.</p>';
   opts.forEach((u,i)=>{h+=cardHtml(u,i,'data-l',true)});
   h+='</div>';const el=$('pick');el.innerHTML=h;show('pick');
-  el.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const u=opts[+b.dataset.l];u.a(G.s);G.picks[u.id]=1;nextScreen()});
+  el.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const u=opts[+b.dataset.l];u.a(G.s);G.picks[u.id]=1;afterWave(1)});
 }
 function openPick(ids){
   G.state='pick';
@@ -1048,15 +1222,15 @@ function openPick(ids){
   let opts;
   const n=rule().cards||3+forged('wide'),fused=FUSE[G.k].filter(u=>!G.picks[u.id]&&u.need.every(x=>G.picks[x]));
   if(ids)opts=ids.map(id=>id==='od'?OVERDRIVE:all.concat(FUSE[G.k]).find(u=>u.id===id)).filter(Boolean);
-  else{reseed(G.wave+7000+G.rerolls*100);opts=fused.slice(0,1).concat(shuffle(pool.slice())).slice(0,n);if(opts.length<Math.min(n,3))opts.push(OVERDRIVE)}
+  else{reseed(G.wave+7000+G.rerolls*100+G.extra*37);opts=fused.slice(0,1).concat(shuffle(pool.slice())).slice(0,n);if(opts.length<Math.min(n,3))opts.push(OVERDRIVE)}
   checkpoint('pick',opts.map(u=>u.id));
   const can=G.rerolls>0&&pool.length>n;
-  let h='<div class="wrap"><div class="kv" style="margin:0"><span>'+(G.wave?'Wave '+G.wave+' cleared':'🚀 Head Start')+'</span><b>'+G.score.toLocaleString()+'</b></div>'+nextNote()+'<div class="grow"></div><h2 style="margin:16px 0 10px">Choose an upgrade</h2>';
+  let h='<div class="wrap"><div class="kv" style="margin:0"><span>'+(G.wave?'Wave '+G.wave+' cleared':'🚀 Head Start')+'</span><b>'+G.score.toLocaleString()+'</b></div>'+nextNote()+'<div class="grow"></div><h2 style="margin:16px 0 10px">'+(G.extra?'Choose an upgrade (1 of 2)':'Choose an upgrade')+'</h2>';
   opts.forEach((u,i)=>{h+=cardHtml(u,i,'data-i')});
   h+='<button class="btn" id="reroll"'+(can?'':' disabled')+' style="margin-top:0">🎲 Deal new cards ('+G.rerolls+' left)</button>';
   h+='<div class="note"><b>Your build:</b> '+esc(buildText())+'</div></div>';
   const el=$('pick');el.innerHTML=h;show('pick');
-  el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const u=opts[+b.dataset.i];u.a(G.s);G.picks[u.id]=(G.picks[u.id]||0)+1;startWave()});
+  el.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const u=opts[+b.dataset.i];u.a(G.s);G.picks[u.id]=(G.picks[u.id]||0)+1;if(G.extra>0){G.extra--;openPick()}else startWave()});
   $('reroll').onclick=()=>{if(!can)return;G.rerolls--;openPick()};
 }
 function nodeCost(n){return n.repeat?n.cost+(n.step||8)*(G.picks[n.id]||0):n.cost}
@@ -1097,7 +1271,7 @@ function openTree(){
 
 // ---------- game over and scores ----------
 // Damage by source, biggest first: which part of the build did the work.
-const SRC={gun:'Bullets',sword:'Sword',tech:'Blaster',drone:'Drones',sentry:'Sentries',mine:'Mines',shock:'Shock Shield',power:'Lightning',meteor:'Meteor',aura:'Fire Aura',push:'Telekinesis',cold:'Deep Freeze',minion:'Minions',necro:'Soul Bolt',seal:'The seal',arena:'The arena'};
+const SRC={gun:'Bullets',sword:'Sword',tech:'Blaster',drone:'Drones',sentry:'Sentries',mine:'Mines',shock:'Shock Shield',power:'Lightning',meteor:'Meteor',aura:'Fire Aura',push:'Telekinesis',cold:'Deep Freeze',minion:'Minions',necro:'Soul Bolt',seal:'The seal',relic:'Ember Heart',arena:'The arena'};
 function dmgHtml(){
   const l=Object.entries(G.dmgBy).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]),sum=l.reduce((a,x)=>a+x[1],0);if(!l.length)return '';
   return '<div class="note"><b>What did the damage</b><div class="dmg" style="margin-top:8px">'+l.slice(0,5).map(x=>'<span>'+(x[0]==='ability'?LO[G.k].ability:SRC[x[0]]||x[0])+'</span><i style="width:'+Math.max(2,x[1]/l[0][1]*100).toFixed(0)+'%;background:'+LO[G.k].color+'"></i><b>'+Math.round(x[1]/sum*100)+'%</b>').join('')+'</div></div>';
@@ -1108,7 +1282,7 @@ function dailyOver(em){
   const d=save.daily[G.day],first=!d,better=first||G.score>d.score,share='Holdfast daily '+G.day+': '+LO[G.k].icon+' '+RULES[G.rule].icon+' wave '+G.wave+', '+G.score.toLocaleString()+' points. https://jakoreilly.github.io/holdfast/';
   save.daily[G.day]={k:G.k,rule:G.rule,score:better?G.score:d.score,wave:better?G.wave:d.wave,tries:(d?d.tries:0)+1};if(first)save.embers+=10;
   for(const k of Object.keys(save.daily).sort().slice(0,-60))delete save.daily[k];
-  checkMedals();persist();const b=save.daily[G.day],n=streak();$('hud').style.display='none';$('abil').style.display='none';
+  checkMedals();persist();const b=save.daily[G.day],n=streak();hideHud();
   $('over').innerHTML='<div class="wrap"><p class="sub c" style="margin:6px 0 0">📅 Daily · '+LO[G.k].name+' · '+fellTo()+'</p><div class="big" id="fin">'+G.score.toLocaleString()+'</div><p class="sub c">'+(first?'Your first try today':better?'<b style="color:var(--accent)">Best try today!</b>':'Your best today is '+b.score.toLocaleString())+'</p>'+
     '<div class="tiles"><div><b>'+b.tries+'</b>tr'+(b.tries===1?'y':'ies')+' today</div><div><b>'+G.kills+'</b>kills</div><div><b>'+G.best+'</b>top combo</div><div><b>'+n+'</b>day streak</div></div>'+emberNote(em+(first?10:0))+dmgHtml()+
     '<div class="note"><b>Build:</b> '+esc(buildText())+'</div><button class="btn" id="shareB">Share this result</button><div class="dock"><button class="btn primary" id="again">Try again</button><button class="btn" id="other">Menu</button></div></div>';
@@ -1124,10 +1298,10 @@ function gameOver(){
   const k=G.k,sig=Object.keys(G.picks).sort().join('+')||'none';
   save.sigs[k]=save.sigs[k]||[];
   const fresh=!save.sigs[k].includes(sig);
-  const bonus=fresh?Math.round(G.score*.15):0;
+  const sworn=oathPay(G.oaths),oathPts=Math.round(G.score*sworn),bonus=fresh?Math.round(G.score*.15):0;
   if(fresh)save.sigs[k].push(sig);
-  const final=G.score+bonus,prev=save.scores.filter(s=>s.k===k)[0];
-  const entry={id:Date.now(),name:save.name||'Player',k,score:final,wave:G.wave,build:buildText(),kills:G.kills,date:new Date().toISOString().slice(0,10)};
+  const final=G.score+bonus+oathPts,prev=save.scores.filter(s=>s.k===k)[0];
+  const entry={id:Date.now(),name:save.name||'Player',k,score:final,wave:G.wave,build:buildText(),kills:G.kills,oaths:G.oaths.length,date:new Date().toISOString().slice(0,10)};
   save.scores.push(entry);save.scores.sort((a,b)=>b.score-a.score);
   const mine=save.scores.filter(s=>s.k===k),rank=mine.findIndex(s=>s.id===entry.id)+1; // before the trim, or a low score ranks 0
   // Trim per loadout: a global top 100 lets the high-scoring loadouts push the others off the board entirely.
@@ -1138,13 +1312,14 @@ function gameOver(){
   if(untried.length&&Math.random()<.5)idea='You have never played '+LO[untried[0]].name+'. Give it a go: first runs always get the Fresh Strategy bonus.';
   else if(notTaken.length&&Math.random()<.6){const u=notTaken[Math.floor(Math.random()*notTaken.length)];idea='You never took '+u.name+'. Try building a run around it.'}
   else idea=IDEAS[Math.floor(Math.random()*IDEAS.length)];
-  $('hud').style.display='none';$('abil').style.display='none';
+  hideHud();
   const rec=rank===1&&prev,gap=prev?prev.score-final:0;
   let h='<div class="wrap"><p class="sub c" style="margin:6px 0 0">'+LO[k].icon+' '+LO[k].name+' · '+fellTo()+'</p><div class="big" id="fin">'+final.toLocaleString()+'</div>'+
     '<p class="sub c">'+(rec?'<b style="color:var(--accent)">New best! '+(final-prev.score).toLocaleString()+' more than before</b>':prev&&gap>0?gap.toLocaleString()+' short of your best':'Your first '+LO[k].name+' score')+'</p>';
   h+='<div class="tiles"><div><b>#'+rank+'</b>of '+mine.length+'</div><div><b>'+G.kills+'</b>kills</div><div><b>'+G.best+'</b>top combo</div><div><b>'+G.untouched+'</b>untouched</div></div>';
   if(fresh)h+='<div class="note gold"><b>🌱 Fresh Strategy +'+bonus.toLocaleString()+'</b> (15%, included). You have not tried this exact mix of upgrades before.</div>';
   else h+='<div class="note">Same build as an earlier run, so no Fresh Strategy bonus. Change one upgrade next time to earn 15% extra.</div>';
+  if(oathPts)h+='<div class="note gold"><b>⛓️ '+G.oaths.length+' oath'+(G.oaths.length===1?'':'s')+' kept +'+oathPts.toLocaleString()+'</b> ('+Math.round(sworn*100)+'%, included)</div>';
   h+=emberNote(em)+dmgHtml()+'<div class="note"><b>Build:</b> '+esc(entry.build)+'</div>';
   h+='<div class="note">💡 <b>Idea:</b> '+esc(idea)+'</div>';
   h+='<label for="nm">Name on the board</label><input id="nm" maxlength="14" value="'+esc(entry.name)+'">';
@@ -1164,7 +1339,7 @@ function renderBoard(tab,hl){
   h+='</div><p class="sub" style="margin:0 0 6px">'+(tab==='all'?'Every loadout':LO[tab].name)+'</p>';
   const list=save.scores.filter(s=>tab==='all'||s.k===tab).slice(0,20);
   if(!list.length)h+='<div class="note">No runs yet. This is your chance to set the first record.</div>';
-  else{h+='<table>';list.forEach((s,i)=>{h+='<tr'+(s.id===hl?' class="me"':'')+'><td>'+(['🥇','🥈','🥉'][i]||i+1)+'</td><td><b>'+esc(s.name)+'</b> '+(tab==='all'?LO[s.k].icon:'')+'<div class="b">Wave '+s.wave+' · '+esc(s.build)+'</div></td><td class="r">'+s.score.toLocaleString()+'</td></tr>'});h+='</table>'}
+  else{h+='<table>';list.forEach((s,i)=>{h+='<tr'+(s.id===hl?' class="me"':'')+'><td>'+(['🥇','🥈','🥉'][i]||i+1)+'</td><td><b>'+esc(s.name)+'</b> '+(tab==='all'?LO[s.k].icon:'')+'<div class="b">Wave '+s.wave+(s.oaths?' · ⛓️ '+s.oaths:'')+' · '+esc(s.build)+'</div></td><td class="r">'+s.score.toLocaleString()+'</td></tr>'});h+='</table>'}
   h+='<div class="dock"><button class="btn primary" id="bMenu">Back to menu</button></div></div>';
   $('board').innerHTML=h;show('board');
   $('board').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>renderBoard(b.dataset.t,hl));
@@ -1175,7 +1350,7 @@ function renderBoard(tab,hl){
 const RATE={gun:[3,4,3,5],sword:[4,1,4,3],tech:[2,4,4,2],powers:[4,3,3,4],necro:[3,3,4,3]}; // power, range, toughness, ease: how each plays, out of 5
 let menuK=LO[save.last]?save.last:'gun';
 function renderMenu(){
-  $('hud').style.display='none';$('abil').style.display='none';
+  hideHud();
   const k=menuK,L=LO[k],best=save.scores.filter(s=>s.k===k)[0],tried=(save.sigs[k]||[]).length,R=RATE[k],run=save.run&&LO[save.run.k]?save.run:null;
   let h='<div class="wrap" style="--c:'+L.color+'"><h1>HOLDFAST</h1><p class="sub c" style="margin:0">Hold the centre. Outlast the waves.</p><div class="grow"></div><canvas id="heroCv" width="420" height="380"></canvas><div class="grow"></div>'+
     '<div class="lname">'+L.name+'</div><p class="sub c" style="margin:0 0 10px;min-height:44px">'+L.blurb+'</p>'+
@@ -1187,6 +1362,7 @@ function renderMenu(){
   h+='</div>'+(run?'<button class="btn primary" id="mCont">Continue '+LO[run.k].name+' · wave '+(run.wave+1)+'</button>':'')+
     '<button class="btn'+(run?'':' primary')+'" id="mPlay">'+(run?'New run with ':'Play ')+L.name+'</button>'+
     '<div class="row2"><button class="btn" id="mDaily">📅 Daily'+(save.daily[today()]?' ✓':'')+'</button><button class="btn" id="mForge">🔥 Forge · '+save.embers+'</button></div>'+
+    '<button class="btn" id="mOath">⛓️ Oaths'+(bestEver()<OATH_WAVE?' · open at wave '+OATH_WAVE:save.oaths.length?' · '+save.oaths.length+' sworn, +'+Math.round(oathPay(save.oaths)*100)+'% score':'')+'</button>'+
     '<div class="row2"><button class="btn" id="mBoard">Scores</button><button class="btn" id="mGuide">Guide</button><button class="btn" id="mSet">Settings</button></div>';
   if(!BRIDGE)h+='<p class="foot">Add to your home screen to play offline · <a href="https://github.com/jakoreilly/holdfast" target="_blank" rel="noopener">source</a></p>';
   h+='</div>';
@@ -1194,7 +1370,7 @@ function renderMenu(){
   $('menu').querySelectorAll('[data-h]').forEach(c=>{const g=c.getContext('2d');g.translate(58,60);g.scale(2.1,2.1);drawHero(g,c.dataset.h,14,{aim:-.5,t:0,recoil:0})});
   $('menu').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{menuK=b.dataset.k;save.last=menuK;persist();renderMenu()});
   let sure=!run;$('mPlay').onclick=()=>{if(!sure){sure=true;$('mPlay').textContent='Tap again: this ends your saved run';return}newGame(menuK)};if(run)$('mCont').onclick=()=>resumeRun();
-  $('mDaily').onclick=renderDaily;$('mForge').onclick=()=>renderForge();
+  $('mDaily').onclick=renderDaily;$('mForge').onclick=()=>renderForge();$('mOath').onclick=renderOaths;
   $('mBoard').onclick=()=>renderBoard('all');$('mGuide').onclick=()=>renderGuide();$('mSet').onclick=()=>renderSettings(renderMenu);
 }
 function renderDaily(){
@@ -1207,6 +1383,14 @@ function renderDaily(){
   h+='<div class="dock">'+(run?'<button class="btn primary" id="dCont">Continue · wave '+(run.wave+1)+'</button>':'')+'<button class="btn'+(run?'':' primary')+'" id="dPlay">'+(run?'Start again':b?'Try again':'Play today\'s run')+'</button><button class="btn" id="dBack">Back</button></div></div>';
   $('daily').innerHTML=h;show('daily');
   if(run)$('dCont').onclick=()=>resumeRun('runD');$('dPlay').onclick=newDaily;$('dBack').onclick=renderMenu;
+}
+function renderOaths(){
+  const open=bestEver()>=OATH_WAVE,el=$('oaths'),y=el.classList.contains('on')?el.scrollTop:0;
+  let h='<div class="wrap"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Oaths</h2><span class="tag" style="font-size:16px">⛓️ +'+Math.round(oathPay(save.oaths)*100)+'%</span></div><p class="sub" style="margin:0">'+(open?'Swear any you like. Each makes your next run harder and pays that much more score and embers. They are off in the daily run.':'Reach wave '+OATH_WAVE+' once with any loadout, and you can swear these to make a run harder for more score.')+'</p>';
+  for(const o of OATHS){const on=save.oaths.includes(o.id);h+='<div class="perk'+(on&&open?' got':'')+'"><div class="ic">'+o.icon+'</div><div><b>'+o.name+'</b><br>'+o.desc+'<br>+'+Math.round(o.pay*100)+'% score and embers</div><button class="btn" data-o="'+o.id+'" aria-pressed="'+on+'"'+(open?'':' disabled')+'>'+(on?'✓ Sworn':'Swear')+'</button></div>'}
+  h+='<div class="dock"><button class="btn primary" id="oBack">Done</button></div></div>';el.innerHTML=h;show('oaths');el.scrollTop=y;
+  el.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const id=b.dataset.o;save.oaths=save.oaths.includes(id)?save.oaths.filter(x=>x!==id):save.oaths.concat(id);persist();renderOaths()});
+  $('oBack').onclick=renderMenu;
 }
 function renderForge(tab){
   tab=tab||'forge';const got=MEDALS.filter(m=>save.medals[m.id]).length,spent=FORGE.reduce((a,f)=>{for(let i=0;i<(save.forge[f.id]||0);i++)a+=f.cost+(f.step||0)*i;return a},0);
@@ -1242,11 +1426,16 @@ function renderGuide(){
   let h='<div class="wrap"><h2>Field guide</h2><div class="note"><b>Drag anywhere to move.</b> Attacks fire on their own. Tap the round button for your ability: kills with it score double.</div>'+
     '<div class="note"><b>Score more:</b> keep a combo going, clear waves untouched, and try new mixes of upgrades. Each new mix earns 15% extra.</div>'+
     '<h3>The seal</h3><div class="note">Stand on the ring in the middle to charge it. The charge stays when you step off. Full, it <b>erupts</b>: enemies near it lose half their health, shots vanish and you heal 8%.</div>'+
+    '<h3>Sidestep</h3><div class="note">The small button, or Shift. It carries you a short way the way you are moving, and nothing can hurt you on the way. Slip through a hit and it is a <b>close call</b>: 2 seconds off your ability and some score.</div>'+
+    '<h3>Roads</h3><div class="note">Twice in every five waves you choose the next one. The quiet road is an ordinary wave. The others add a twist and pay a reward when you clear them, and one of them always leads to a <b>relic</b> while there are any left.</div>'+
+    '<h3>Mastery</h3><div class="note">After wave 7 you choose one of two ways your ability changes for the rest of the run.</div>'+
     '<h3>Fusions</h3><div class="note">Some pairs of upgrades fuse. ⚗️ on a card names its partner. Own both and the fused card is in your next deal.</div>'+
     '<h3>Arenas</h3><div class="note">The arena changes every five waves. After the Keep, the floor joins in: <b>ember vents</b>, <b>ice bursts</b>, <b>spore clouds</b> and <b>void wells</b>. Each is marked first, and each hurts or slows enemies too.</div><h3>Pickups</h3><div class="note">❤️ heals 20% · 🔥 double damage for 6 seconds · 🔋 refills your ability</div><h3>Enemies</h3>';
   for(const f of foes)h+='<div class="foe"><canvas width="120" height="120" data-f="'+f[0]+'"></canvas><div><b>'+f[0][0].toUpperCase()+f[0].slice(1)+'</b> · from wave '+f[1]+'<br>'+f[2]+'</div></div>';
   h+='<div class="note">A <b>gold ring</b> marks an elite: tougher, and worth triple.</div><h3>Bosses, every fifth wave</h3>';
   BOSSES.forEach((b,i)=>{h+='<div class="foe"><canvas width="120" height="120" data-f="boss" data-b="'+i+'"></canvas><div><b>'+b.name+'</b><br>'+b.desc+'.</div></div>'});
+  h+='<h3>Champions, on a hunt</h3>';for(const k in CHAMPS)h+='<div class="kv" style="justify-content:flex-start"><span><b>'+CHAMPS[k].name+'.</b> '+CHAMPS[k].tip+'.</span></div>';
+  h+='<h3>Relics</h3>';for(const u of RELICS)h+='<div class="kv" style="justify-content:flex-start"><span>'+u.icon+'</span><span><b>'+u.name+'.</b> '+u.desc+'.</span></div>';
   h+='<h3>Wave twists</h3>';for(const k in TWISTS)h+='<div class="kv" style="justify-content:flex-start"><span>'+TWISTS[k].icon+'</span><span><b>'+TWISTS[k].name+'.</b> '+TWISTS[k].desc+'.</span></div>';
   h+='<div class="dock"><button class="btn primary" id="gBack">Back</button></div></div>';
   $('guide').innerHTML=h;show('guide');
@@ -1416,6 +1605,7 @@ function draw(){
     if(e.tpW>0){cx.strokeStyle='#6ee7d8';cx.lineWidth=3;cx.beginPath();cx.arc(e.tx,e.ty,e.r*(1+e.tpW),0,7);cx.stroke();glow(e.tx,e.ty,e.r*1.8,'#6ee7d8',.5)} // where the King will appear
     if(e.haste>0)glow(e.x,e.y,e.r*1.9,'#e0a030',.5);
     if(e.fade>0)cx.globalAlpha=.25;else if(e.tpW>0)cx.globalAlpha=.45;
+    if(e.champ==='warding'){cx.fillStyle='rgba(110,231,216,.08)';cx.strokeStyle='rgba(110,231,216,.6)';cx.lineWidth=2;cx.beginPath();cx.arc(e.x,e.y,WARD_R,0,7);cx.fill();cx.stroke()}
     if(e.elite)glow(e.x,e.y,e.r*2.1,'#ffd166',.5);if(boss)glow(e.x,e.y,e.r*2.4,col,e.mad?.75:.45);
     const face=Math.atan2(p.y-e.y,p.x-e.x),frozen=G.freeze>0,bob=frozen?0:Math.sin(t*(4+e.spd*.07)+e.x*.05)*.05;
     const tint=e.flash>0&&!SET.calm?'hit':frozen||e.slow>0?'ice':'';
@@ -1425,6 +1615,7 @@ function draw(){
     if(boss&&e.bk!==1&&e.shootT<.7&&!(e.beamW>0||e.beam>0||e.tpW>0||e.spir>0)){cx.strokeStyle='rgba(255,120,150,'+(1-e.shootT/.7)+')';cx.lineWidth=4;cx.beginPath();cx.arc(e.x,e.y,e.r+10+e.shootT*40,0,7);cx.stroke()} // shots are about to fire
     if(e.elite){cx.strokeStyle='#ffd166';cx.lineWidth=2.5;cx.beginPath();cx.arc(e.x,e.y,e.r*1.25,0,7);cx.stroke()}
     if(e.hp<e.max&&!boss){const w=e.r*2;cx.fillStyle='rgba(0,0,0,.7)';cx.fillRect(e.x-w/2-1,e.y-e.r*1.3-8,w+2,5);cx.fillStyle=e.elite?'#ffd166':'#ff7185';cx.fillRect(e.x-w/2,e.y-e.r*1.3-7,w*Math.max(0,e.hp/e.max),3)}
+    if(e.champ){cx.font='800 '+12/Math.max(.65,ZOOM)+'px system-ui';cx.textAlign='center';cx.strokeStyle='rgba(0,0,0,.75)';cx.lineWidth=3;const n=CHAMPS[e.champ].name+' '+cap(e.type);cx.strokeText(n,e.x,e.y+e.r*1.3+16);cx.fillStyle='#ffd166';cx.fillText(n,e.x,e.y+e.r*1.3+16)}
     cx.globalAlpha=1;
   }
   // Nightfall: dark beyond your lamplight. Drawn under shots and bosses' health, so nothing that hurts comes from nowhere.
@@ -1436,7 +1627,9 @@ function draw(){
   // player
   shadow(p.x,p.y+6,p.r);
   if(G.dash){cx.strokeStyle='rgba(123,223,242,.45)';cx.lineCap='round';cx.lineWidth=p.r*1.8;cx.beginPath();cx.moveTo(p.x-G.dash.vx*.09,p.y-G.dash.vy*.09);cx.lineTo(p.x,p.y);cx.stroke()}
-  cx.globalAlpha=p.inv>0?(SET.calm?.65:.7+.2*Math.sin(t*30)):1;cx.save();cx.translate(p.x,p.y+(p.moving?Math.sin(t*16)*1.2:0));drawHero(cx,G.k,p.r,{aim:G.aim,t,recoil:G.recoil});cx.restore();cx.globalAlpha=1;
+  if(G.roll){cx.strokeStyle='rgba(223,231,243,.4)';cx.lineCap='round';cx.lineWidth=p.r*1.5;cx.beginPath();cx.moveTo(p.x-G.roll.vx*.07,p.y-G.roll.vy*.07);cx.lineTo(p.x,p.y);cx.stroke()}
+  if(s.rRoot&&G.still>.5){cx.strokeStyle='rgba(149,224,108,.7)';cx.lineWidth=2.5;cx.beginPath();cx.arc(p.x,p.y+3,p.r+8,0,7);cx.stroke()}
+  cx.globalAlpha=p.inv>0||G.roll?(SET.calm?.65:.7+.2*Math.sin(t*30)):1;cx.save();cx.translate(p.x,p.y+(p.moving?Math.sin(t*16)*1.2:0));drawHero(cx,G.k,p.r,{aim:G.aim,t,recoil:G.recoil});cx.restore();cx.globalAlpha=1;
   for(let i=0;i<s.drones;i++){const a=G.droneA+i*TAU/s.drones,x=p.x+Math.cos(a)*42,y=p.y+Math.sin(a)*42,c=s.laser?'#80ffdb':'#b7e4c7';glow(x,y,16,c,.6);
     stamp(sprite('drone'+c,10,g=>{g.fillStyle='#2b3a34';poly(g,4,7.5,0);g.fill();g.strokeStyle=c;g.lineWidth=1.6;g.stroke();g.fillStyle=c;g.beginPath();g.arc(0,0,2.6,0,7);g.fill()}),x,y,a)}
   if(G.shieldUp){cx.fillStyle='rgba(149,224,108,.1)';cx.strokeStyle='rgba(149,224,108,.85)';cx.lineWidth=2.5;poly2(p.x,p.y,p.r+11,t*.6);cx.fill();cx.stroke()}
@@ -1483,10 +1676,11 @@ function hud(){
   const bs=G.en.filter(e=>e.type==='boss'&&!e.dead);$('bossWrap').style.display=bs.length?'block':'none';
   if(bs.length){$('bossFill').style.transform='scaleX('+clamp(bs.reduce((a,b)=>a+b.hp,0)/bs.reduce((a,b)=>a+b.max,0),0,1).toFixed(3)+')';put('bossTxt',bs.map(b=>BOSSES[b.bk].name).join(' and '))}
   let c='';if(G.k==='tech')c+='<span class="chip good">⚙️ '+G.scrap+'</span>';if(G.k==='necro')c+='<span class="chip">👻 '+G.min.filter(m=>!m.temp).length+'/'+G.s.maxMin+'</span>';
-  if(G.day)c+='<span class="chip">📅 '+rule().icon+' '+rule().name+'</span>';if(G.chill>0)c+='<span class="chip">❄️ chilled</span>';if(G.twist)c+='<span class="chip">'+TWISTS[G.twist].icon+' '+TWISTS[G.twist].name+'</span>';if(G.rage>0)c+='<span class="chip hot">🔥 '+Math.ceil(G.rage)+'s</span>';
+  if(G.day)c+='<span class="chip">📅 '+rule().icon+' '+rule().name+'</span>';if(G.chill>0)c+='<span class="chip">❄️ chilled</span>';if(G.twist)c+='<span class="chip">'+TWISTS[G.twist].icon+' '+TWISTS[G.twist].name+'</span>';if(G.reward)c+='<span class="chip good">'+REWARDS[G.reward].icon+' '+REWARDS[G.reward].name+'</span>';if(G.rage>0)c+='<span class="chip hot">🔥 '+Math.ceil(G.rage)+'s</span>';
   if(G.combo>=10)c+='<span class="chip combo">×'+comboMult().toFixed(1)+' combo · '+G.combo+'</span>';put('chips',c,true);
   const a=$('abil'),ready=G.abilT<=0;a.classList.toggle('ready',ready);a.style.setProperty('--p',(ready?100:100*(1-G.abilT/G.abilMax)).toFixed(0));
   put('abIc',ready?G.L.icon:String(Math.ceil(G.abilT)));put('abNm',G.L.ability);
+  const b=$('step'),sr=G.stepT<=0;b.classList.toggle('ready',sr);b.style.setProperty('--p',(sr?100:100*(1-G.stepT/G.stepMax)).toFixed(0));
 }
 
 let last=performance.now(),hudT=0;

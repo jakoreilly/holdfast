@@ -34,9 +34,10 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
       }
       if (G.state === 'pick') document.querySelector('#pick [data-i]').click();
       if (G.state === 'between') { afterWave(); continue; }
-      if (G.state === 'legend') { document.querySelector('#pick [data-l]').click(); continue; }
+      if (['legend', 'relic', 'mastery', 'road'].includes(G.state)) { const b = document.querySelectorAll('#pick [data-l]'); b[Math.floor(Math.random() * b.length)].click(); continue; }
       if (G.state === 'play') {
         if (G.abilT <= 0) useAbility();
+        if (Math.random() < .01) sidestep();
         update(1 / 60); t += 1 / 60;
       }
     }
@@ -57,22 +58,22 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
     let drops = 0;
     takeDrop = o => { drops++; take(o); };
     for (let w = 1; w <= 26; w++) {
-      G.wave = w - 1; G.next = [null, 'swarm', 'iron', 'volley', 'blitz', 'keg', 'gold', 'night'][w % 8]; startWave(); G.s.mult = 1 + w * w / 3;
+      G.wave = w - 1; G.next = [null, 'swarm', 'iron', 'volley', 'blitz', 'keg', 'gold', 'night', 'hunt'][w % 9]; startWave(); G.s.mult = 1 + w * w / 3;
       if (G.twist) twists.add(G.twist);
       for (let i = 0; i < 60 * 25 && G.state === 'play'; i++) {
-        G.p.hp = G.s.maxHp; if (G.abilT <= 0) useAbility();
+        G.p.hp = G.s.maxHp; if (G.abilT <= 0) useAbility(); if (i % 200 === 0) sidestep();
         joy = { id: 0, ox: 0, oy: 0, x: 60 * Math.cos(i / 50), y: 60 * Math.sin(i / 50) };
         for (const e of G.en) if (e.type === 'boss') bosses.add(e.bk);
         update(1 / 60); if (i % 40 === 0) { draw(); hud(); }
       }
       if (G.state === 'between') afterWave();
-      if (G.state === 'legend') document.querySelector('#pick [data-l]').click();
+      while (['legend', 'relic', 'mastery', 'road'].includes(G.state)) document.querySelector('#pick [data-l]:last-of-type').click();
     }
     joy = null;
     return { wave: G.wave, bosses: bosses.size, twists: twists.size, drops, nan: [G.score, G.p.x, G.p.y, G.p.hp].some(v => !Number.isFinite(v)) };
   }, k);
   console.log(`deep   ${k.padEnd(6)} ${JSON.stringify(r)}`);
-  if (r.wave !== 26 || r.bosses !== 5 || r.twists !== 7 || !r.drops || r.nan) failures.push(`deep ${k}: ${JSON.stringify(r)}`);
+  if (r.wave !== 26 || r.bosses !== 5 || r.twists !== 8 || !r.drops || r.nan) failures.push(`deep ${k}: ${JSON.stringify(r)}`);
   if (errors.length) failures.push(`deep ${k}: page error: ${errors[0]}`);
   await ctx.close();
 }));
@@ -101,10 +102,10 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
   // Every screen opens, and nothing on it is wider than the phone.
   const wide = await p.evaluate(() => {
     const bad = [], check = id => { const el = document.getElementById(id); if (!el.classList.contains('on') || el.scrollWidth > el.clientWidth) bad.push(id); };
-    renderSettings(renderMenu); check('settings'); renderGuide(); check('guide'); renderBoard('all'); check('board'); renderDaily(); check('daily'); renderForge(); check('forge'); renderForge('medals'); check('forge'); renderMenu(); check('menu');
+    renderSettings(renderMenu); check('settings'); renderGuide(); check('guide'); renderBoard('all'); check('board'); renderDaily(); check('daily'); renderForge(); check('forge'); renderForge('medals'); check('forge'); renderOaths(); check('oaths'); save.st.best.gun = 12; renderOaths(); check('oaths'); renderMenu(); check('menu');
     newGame('tech'); check('tree'); G.scrap = 500; openTree(); if (!buyNode('d1') || buyNode('d3')) bad.push('buying'); openTree(); check('tree');
     document.getElementById('goWave').click(); togglePause(); check('pause'); togglePause();
-    G.wave = 5; openLegend(); check('pick'); gameOver(); check('over'); return bad;
+    G.wave = 5; openLegend(); check('pick'); G.wave = 8; for (const f of [openRoad, openRelic, openMastery]) { f(); check('pick'); } gameOver(); check('over'); return bad;
   });
   if (wide.length) failures.push(`screens: ${wide}`);
   if (errors.length) failures.push(`resume: page error: ${errors[0]}`);
@@ -202,7 +203,7 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
       for (let w = 0; w < 6; w++) {
         for (let i = 0; i < burn; i++) Math.random();
         G.en = []; for (let i = 0; i < 12; i++) { spawnEnemy(pickType()); const e = G.en[G.en.length - 1]; seen.push(e.type, Math.round(e.x), Math.round(e.y), e.elite); if (burn) spawnEnemy('shard', { x: 9, y: 9 }); }
-        G.en = []; G.toSpawn = 0; waveClear(); seen.push(G.next); openPick(); seen.push([...document.querySelectorAll('#pick .t span:first-child')].map(x => x.textContent).join()); document.querySelector('#pick [data-i]').click();
+        G.en = []; G.toSpawn = 0; waveClear(); seen.push(G.next); afterWave(); while (G.state !== 'pick') { seen.push(G.state, [...document.querySelectorAll('#pick .t span:first-child')].map(x => x.textContent).join()); document.querySelector('#pick [data-l]').click(); } seen.push([...document.querySelectorAll('#pick .t span:first-child')].map(x => x.textContent).join()); document.querySelector('#pick [data-i]').click();
       }
       return JSON.stringify(seen);
     };
@@ -210,13 +211,84 @@ await Promise.all(['gun', 'sword', 'tech', 'powers', 'necro'].map(async k => {
     save.run = { v: 1, k: 'gun', wave: 3 }; G.wave = 7; G.score = 500; gameOver();
     out.kept = save.run.wave === 3 && !save.runD && save.daily[day].score === 500 && save.scores.length === 0;
     newDaily(); G.wave = 3; G.score = 100; gameOver(); out.best = save.daily[day].score === 500 && save.daily[day].tries === 2;
-    save.forge = { heart: 5 }; newDaily(); out.fair = G.s.maxHp === 100;
+    save.forge = { heart: 5 }; save.st.best.gun = 20; save.oaths = ['frail', 'still']; newDaily(); out.fair = G.s.maxHp === 100 && !G.oaths.length;
     out.rules = Array.from({ length: 300 }, (_, i) => dailyOf('d' + i)).every(d => RULES[d.rule] && !(d.k === 'tech' && RULES[d.rule].cards));
     return out;
   });
   console.log(`daily  ${JSON.stringify(r)}`);
   for (const k in r) if (r[k] !== true) failures.push(`daily: ${k}`);
   if (errors.length) failures.push(`daily: page error: ${errors[0]}`);
+  await ctx.close();
+}
+
+// Sidestep, relics, masteries, champions, roads and oaths.
+{
+  const { p, ctx, errors } = await page();
+  const r = await p.evaluate(() => {
+    const out = {}, step = n => { for (let i = 0; i < n; i++) update(1 / 60); };
+    const fresh = (k, w) => { newGame(k); if (G.state !== 'play') startWave(); G.wave = w || 12; G.toSpawn = 1; G.spawnT = 1e9; G.en = []; G.hazT = 1e9; G.introQ = []; G.atkT = 1e9; };
+    const at = (t, x, y) => { spawnEnemy(t, { x, y }); const e = G.en[G.en.length - 1]; e.elite = false; e.max = e.hp = ET[t].hp * hpScale(G.wave); e.spd = 0; return e; };
+    // a sidestep moves you, takes no damage, counts one close call and gives the ability a push
+    fresh('gun'); G.p.x = 100; G.p.fx = 1; G.p.fy = 0; G.p.moving = true; G.abilT = 10; at('brute', 140, G.p.y); const hp = G.p.hp, x0 = G.p.x;
+    sidestep(); sidestep(); step(8); out.step = G.p.x > x0 + 80 && G.p.hp === hp && G.closeN === 1 && G.abilT < 8; step(60); out.stepOver = !G.roll && G.stepT > 2;
+    G.en = []; at('brute', G.p.x, G.p.y); G.p.inv = 0; step(1); out.hurtAgain = G.p.hp < hp;
+    // every relic and mastery can be taken, shows its words, and survives a save
+    out.taken = true;
+    for (const k of ORDER) for (const u of RELICS.concat(MASTERY[k])) { fresh(k); u.a(G.s); if (JSON.stringify(G.s) !== JSON.stringify(JSON.parse(JSON.stringify(G.s))) || !NAMES[u.id] || typeof delta(u) !== 'string') out.taken = false; useAbility(); at('grunt', 100, 100); step(300); }
+    // relic damage maths, critical hits off
+    const rand = Math.random; Math.random = () => .99;
+    fresh('gun'); const e = at('brute', 100, 100), hit = () => { e.hp = e.max; hurt(e, 1, 'gun'); return +(e.max - e.hp).toFixed(3); };
+    const plain = hit(); G.s.rTooth = true; const tooth = hit(); G.s.rTooth = false; G.s.rRoot = true; G.still = 1; const root = hit(); G.s.rRoot = false; G.s.rChain = true; G.combo = 200; const chain = hit(); G.s.rChain = false; G.s.rCandle = true; G.p.hp = 10; const candle = hit();
+    G.s.rCandle = false; const w = at('grunt', 120, 100); w.champ = 'warding'; G.ward = w; const ward = hit();
+    out.maths = JSON.stringify([plain, tooth, root, chain, candle, ward]) === '[1,1.4,1.35,1.3,1.5,0.5]';
+    fresh('powers'); G.s.rEmber = true; const near = at('brute', G.p.x + 100, G.p.y); damagePlayer(5, 'x'); out.ember = Math.abs(near.hp / near.max - .75) < .01;
+    Math.random = rand;
+    fresh('powers'); G.s.mShat = true; const sh = at('brute', 100, 100); G.freeze = .01; step(1); out.shatter = sh.hp < sh.max;
+    fresh('gun'); G.s.mNova = true; useAbility(); const n1 = G.bul.length; step(10); G.bul = []; G.abilActive = 0; step(20); const n2 = G.bul.length; out.nova = n1 === 24 && n2 === 24;
+    fresh('necro'); G.s.mHost = true; useAbility(); out.host = G.min.length === 6;
+    // the four champions, and what a hunt leaves behind
+    const seen = new Set(); for (let i = 0; i < 80; i++) { newGame('gun'); G.wave = 8; G.next = 'hunt'; startWave(); seen.add(G.en[0].champ); if (G.en.length !== 1) out.champOne = false; }
+    out.champs = seen.size === 4;
+    fresh('gun'); const c = at('grunt', 200, 200); Object.assign(c, { champ: 'bursting', q: 4 }); c.hp = c.max * .7; step(1); const shots = G.eb.length; step(1); out.burst = shots === 10 && G.eb.length === 10;
+    c.champ = 'calling'; c.in = true; c.callT = 0; step(1); out.call = G.en.filter(x => x.type === 'shard').length === 2;
+    // roads: the choice comes twice in five waves, sets the next wave, and pays only when that wave is cleared
+    out.when = [...Array(20).keys()].filter(roadWave).join() === '4,7,9,12,14,17,19';
+    newGame('gun'); G.wave = 3; G.state = 'play'; waveClear(); out.noTwist = G.next === null; afterWave(); out.road = G.state === 'road' && save.run.stage === 'road';
+    const pick = [...document.querySelectorAll('#pick [data-l]')][1]; pick.click(); out.next = G.state === 'pick' && !!TWISTS[G.next] && G.reward === 'relic' && !G.due;
+    document.querySelector('#pick [data-i]').click(); out.onWave = G.wave === 4 && !!G.twist; G.en = []; waveClear(); afterWave(); out.relic = G.state === 'relic' && G.roadN === 1;
+    return out;
+  });
+  // closing the game on the relic screen brings the same three relics back
+  const offer = () => p.evaluate(() => [...document.querySelectorAll('#pick .t span:first-child')].map(x => x.textContent).sort().join());
+  const a = await offer(); await p.reload(); await p.evaluate(() => document.getElementById('mCont').click()); r.kept = a === await offer() && a.split(',').length === 3;
+  Object.assign(r, await p.evaluate(() => {
+    const out = {}; document.querySelector('#pick [data-l]').click(); out.held = RELICS.filter(u => G.picks[u.id]).length === 1 && !G.due && G.state === 'pick';
+    G.extra = 1; openPick(); document.querySelector('#pick [data-i]').click(); out.two = G.state === 'pick'; document.querySelector('#pick [data-i]').click(); out.twoDone = G.state === 'play';
+    G.wave = 7; G.en = []; waveClear(); afterWave(); out.mastery = G.state === 'mastery'; document.querySelector('#pick [data-l]').click(); out.once = G.state === 'pick' || G.state === 'road';
+    // oaths: closed until wave 10 has been reached, then they bite and they pay
+    G = null; save.run = null; save.st.best = {}; save.oaths = ['frail', 'still', 'cold']; newGame('gun'); out.closed = !G.oaths.length;
+    save.st.best = { gun: 12 }; newGame('gun'); sidestep(); G.seal = .5; G.p.x = W / 2; G.p.y = H / 2; G.en = []; for (let i = 0; i < 4; i++) spawnEnemy('brute', { x: 20, y: 20 }); update(1 / 60);
+    out.oaths = G.s.maxHp === 67 && !G.roll && G.seal === .5 && getComputedStyle(document.getElementById('step')).display === 'none';
+    save.sigs.gun = ['none']; G.score = 1000; gameOver(); out.pays = save.scores[0].score === 1450 && save.scores[0].oaths === 3;
+    return out;
+  }));
+  console.log(`new    ${JSON.stringify(r)}`);
+  for (const k in r) if (r[k] !== true) failures.push(`new systems: ${k}`);
+  if (errors.length) failures.push(`new systems: page error: ${errors[0]}`);
+  await ctx.close();
+}
+
+// The sidestep button works with a second thumb while the first one steers, and sits clear of the ability button.
+{
+  const { p, ctx, errors } = await page();
+  await p.evaluate(() => newGame('gun'));
+  const s = await p.locator('#step').boundingBox(), a = await p.locator('#abil').boundingBox();
+  await p.evaluate(() => { document.getElementById('c').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, clientX: 100, clientY: 700, bubbles: true })); });
+  await p.touchscreen.tap(s.x + s.width / 2, s.y + s.height / 2);
+  const ok = await p.evaluate(() => G.stepT > 0 && !!joy && joy.id === 7);
+  if (!ok || s.y + s.height > a.y || s.width < 44) failures.push(`step button: ${JSON.stringify({ ok, s, a })}`);
+  if (errors.length) failures.push(`step button: page error: ${errors[0]}`);
+  console.log(`button ${JSON.stringify({ ok })}`);
   await ctx.close();
 }
 
